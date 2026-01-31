@@ -1,0 +1,227 @@
+openapi: 3.0.3
+info:
+  title: InterviewIQ API
+  description: |
+    InterviewIQ is a voice-based AI interview platform that conducts
+    adaptive technical interviews, evaluates both coding and spoken reasoning,
+    and generates transparent interview feedback.
+  version: 1.0.0
+servers:
+  - url: http://localhost:5000/api
+    description: Local development server
+
+security:
+  - bearerAuth: []
+
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+
+  schemas:
+    RegisterRequest:
+      type: object
+      required: [name, email, password, role]
+      properties:
+        name:
+          type: string
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+        role:
+          type: string
+          enum: [candidate, admin]
+
+    LoginRequest:
+      type: object
+      required: [email, password]
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+
+    InterviewStartRequest:
+      type: object
+      required: [role, mode]
+      properties:
+        role:
+          type: string
+          example: backend
+        mode:
+          type: string
+          enum: [evaluation, learning]
+
+    AnswerRequest:
+      type: object
+      required: [interviewId, answerText]
+      properties:
+        interviewId:
+          type: string
+        answerText:
+          type: string
+
+    CodingSubmitRequest:
+      type: object
+      required: [interviewId, code, language]
+      properties:
+        interviewId:
+          type: string
+        code:
+          type: string
+        language:
+          type: string
+
+    ExplanationRequest:
+      type: object
+      required: [interviewId, explanationText]
+      properties:
+        interviewId:
+          type: string
+        explanationText:
+          type: string
+
+paths:
+
+  /auth/register:
+    post:
+      summary: Register a new user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        201:
+          description: User registered successfully
+
+  /auth/login:
+    post:
+      summary: Login user
+      tags: [Auth]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        200:
+          description: Login successful
+
+  /interview/start:
+    post:
+      summary: Start a new interview
+      tags: [Interview]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/InterviewStartRequest'
+      responses:
+        200:
+          description: Interview started
+
+  /interview/answer:
+    post:
+      summary: Submit spoken answer
+      tags: [Interview]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AnswerRequest'
+      responses:
+        200:
+          description: Answer evaluated and next action decided
+
+  /interview/end:
+    post:
+      summary: End interview
+      tags: [Interview]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            properties:
+              interviewId:
+                type: string
+      responses:
+        200:
+          description: Interview ended successfully
+
+  /coding/start:
+    post:
+      summary: Start coding round
+      tags: [Coding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            properties:
+              interviewId:
+                type: string
+              problemId:
+                type: string
+      responses:
+        200:
+          description: Coding round started
+
+  /coding/submit:
+    post:
+      summary: Submit coding solution
+      tags: [Coding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CodingSubmitRequest'
+      responses:
+        200:
+          description: Code evaluated successfully
+
+  /coding/explain:
+    post:
+      summary: Submit spoken explanation of code
+      tags: [Coding]
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/ExplanationRequest'
+      responses:
+        200:
+          description: Follow-up question generated
+
+  /report/{interviewId}:
+    get:
+      summary: Get final interview report
+      tags: [Report]
+      parameters:
+        - name: interviewId
+          in: path
+          required: true
+          schema:
+            type: string
+      responses:
+        200:
+          description: Interview report fetched
+
+  /admin/interviews:
+    get:
+      summary: Get all interviews (Admin)
+      tags: [Admin]
+      responses:
+        200:
+          description: List of interviews
