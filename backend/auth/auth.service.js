@@ -1,0 +1,49 @@
+import bcrypt from 'bcrypt';
+import { prisma } from '../config/prisma.js';
+import jwt from 'jsonwebtoken';
+
+const register = async({name, email, password}) => {
+    const existing = await prisma.user.findUnique({where: {email}});
+    if (existing) {
+        throw new Error('Email already exists');
+    }
+
+    const hash = await bcrypt.hash(password, 12);
+
+    const user = await prisma.user.create({
+        data:{
+            name,
+            email,
+            password: hash,
+            accounts:{
+                create:{
+                    provider: 'LOCAL',
+                    providerAccountId: email,
+                }    
+            }
+        }
+    });
+    return user;;
+};
+
+ const login = async({email, password}) => {
+    const user = await prisma.user.findUnique({where: {email}});
+    if (!user) {
+        throw new Error('Invalid email');
+    }
+
+    const match = await bcrypt.compare(password, user.password);
+    if (!match) {
+        throw new Error('Invalid password 🫡');
+    }
+
+    const token = jwt.sign(
+        { userId: user.id, role: user.role },
+        process.env.JWT_SECRET,
+        { expiresIn: '30m' }
+    );
+
+    return {accessToken: token};
+}
+
+export default {register, login};

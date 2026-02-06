@@ -1,9 +1,10 @@
+import dotenv from 'dotenv';
+dotenv.config();
 import swaggerUi from 'swagger-ui-express';
 import express from 'express';
 import yaml from 'yamljs';
-import fs from 'fs';
+import app from './app.js';
 
-const app = express();
 const swaggerDocument = yaml.load('./docs/openapi.yaml');
 const swaggerOptions = {
   explorer: true,
