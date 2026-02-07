@@ -1,5 +1,6 @@
 import bcrypt from 'bcrypt';
 import { prisma } from '../config/prisma.js';
+import { Provider } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 
 const register = async({name, email, password}) => {
@@ -17,7 +18,7 @@ const register = async({name, email, password}) => {
             password: hash,
             accounts:{
                 create:{
-                    provider: 'LOCAL',
+                    provider: Provider.LOCAL,
                     providerAccountId: email,
                 }    
             }
@@ -43,7 +44,7 @@ const register = async({name, email, password}) => {
         { expiresIn: '30m' }
     );
 
-    return {accessToken: token};
+    return token;
 }
 
 export default {register, login};

@@ -7,14 +7,15 @@
     "doc": "docs"
   },
   "scripts": {
-    "dev": "node server.js"
+    "dev": "node server.js",
+    "server": "nodemon server.js"
   },
   "keywords": [],
   "author": "",
   "license": "ISC",
   "type": "module",
   "dependencies": {
-    "@prisma/client": "^7.3.0",
+    "@prisma/client": "^5.22.0",
     "axios": "^1.13.4",
     "bcrypt": "^6.0.0",
     "cors": "^2.8.6",
@@ -23,12 +24,14 @@
     "jsonwebtoken": "^9.0.3",
     "mongoose": "^9.1.5",
     "pg": "^8.18.0",
-    "prisma": "^7.3.0",
+    "prisma": "^5.22.0",
     "redis": "^5.10.0",
     "swagger-ui-express": "^5.0.1",
     "yamljs": "^0.3.0"
   },
   "devDependencies": {
+    "@types/bcrypt": "^6.0.0",
+    "@types/jsonwebtoken": "^9.0.10",
     "nodemon": "^3.1.11"
   }
 }
