@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { useAuth } from '../context/AuthContext';
+import { useAuth } from '../context/authStore';
 import api from '../api';
 import Navbar from '../components/Navbar';
 import { Plus, Mic, Clock, CheckCircle2, XCircle, ChevronRight, BarChart3 } from 'lucide-react';

@@ -1,8 +1,8 @@
 import { useState, useEffect } from 'react';
 import { useParams, useNavigate } from 'react-router-dom';
-import api from '../api';
+import api, { errorMessage } from '../api';
 import Navbar from '../components/Navbar';
-import { BarChart3, TrendingUp, TrendingDown, Target, CheckCircle2, XCircle, Lightbulb, ArrowRight } from 'lucide-react';
+import { BarChart3, TrendingUp, TrendingDown, Target, CheckCircle2, XCircle, Lightbulb, ArrowRight, RefreshCw, MessageSquare } from 'lucide-react';
 import './ReportPage.css';
 
 const RECOMMENDATION_META = {
@@ -41,18 +41,46 @@ export default function ReportPage() {
   const navigate = useNavigate();
   const [interview, setInterview] = useState(null);
   const [loading, setLoading] = useState(true);
+  const [error, setError] = useState('');
+  const [showTranscript, setShowTranscript] = useState(false);
+  const [regenerating, setRegenerating] = useState(false);
 
   useEffect(() => {
+    setLoading(true);
     api.get(`/reports/${id}`)
       .then(r => setInterview(r.data))
-      .catch(console.error)
+      .catch(err => setError(errorMessage(err)))
       .finally(() => setLoading(false));
   }, [id]);
+
+  const regenerate = async () => {
+    setRegenerating(true);
+    try {
+      const { data } = await api.post(`/reports/${id}/regenerate`);
+      setInterview(prev => ({ ...prev, finalReport: data.finalReport, report: data.finalReport }));
+    } catch (err) {
+      alert(errorMessage(err, 'Could not regenerate the report.'));
+    } finally {
+      setRegenerating(false);
+    }
+  };
 
   if (loading) return (
     <>
       <Navbar />
       <div className="loading-center"><div className="spinner" /><p>Loading your report…</p></div>
+    </>
+  );
+
+  if (error) return (
+    <>
+      <Navbar />
+      <div className="loading-center">
+        <p style={{ color: 'var(--danger, #EF4444)' }}>{error}</p>
+        <button className="btn btn-ghost" onClick={() => navigate('/dashboard')}>
+          Back to Dashboard
+        </button>
+      </div>
     </>
   );
 
@@ -160,10 +188,39 @@ export default function ReportPage() {
           </div>
         )}
 
+        {/* Transcript */}
+        {interview.transcript?.length > 0 && (
+          <div className="glass transcript-card">
+            <button className="transcript-toggle" onClick={() => setShowTranscript(v => !v)}>
+              <span className="section-label" style={{ marginBottom: 0 }}>
+                <MessageSquare size={16} /> Full Transcript ({interview.transcript.length} messages)
+              </span>
+              <span className="transcript-chevron">{showTranscript ? '−' : '+'}</span>
+            </button>
+
+            {showTranscript && (
+              <div className="transcript-list">
+                {interview.transcript.map((m, i) => (
+                  <div key={i} className={`transcript-turn ${m.role === 'AI' ? 'ai' : 'candidate'}`}>
+                    <span className="transcript-role">{m.role === 'AI' ? 'Interviewer' : 'You'}</span>
+                    <p>{m.text}</p>
+                    {m.codeSnapshot && <pre className="transcript-code">{m.codeSnapshot}</pre>}
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* Actions */}
         <div className="report-actions">
           <button className="btn btn-ghost" onClick={() => navigate('/dashboard')}>
             Back to Dashboard
+          </button>
+          <button className="btn btn-ghost" onClick={regenerate} disabled={regenerating}>
+            {regenerating
+              ? <><span className="spinner" style={{ width: 14, height: 14, borderWidth: 2 }} /> Re-evaluating…</>
+              : <><RefreshCw size={16} /> Regenerate Report</>}
           </button>
           <button className="btn btn-primary" onClick={() => navigate('/dashboard')}>
             Start New Interview <ArrowRight size={16} />

@@ -1,11 +1,13 @@
 import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
-import api from '../api';
+import api, { errorMessage } from '../api';
 import { Mic, MicOff, Square, ChevronLeft, Volume2, Code2, Play, HelpCircle } from 'lucide-react';
+import ProctoringWrapper from '../components/ProctoringWrapper';
 import './InterviewArena.css';
 
 const RECORDING_LIMIT_MS = 120_000;
+const DEFAULT_CODE = '// Write your solution here\n';
 
 export default function InterviewArena() {
   const { id } = useParams();
@@ -23,6 +25,7 @@ export default function InterviewArena() {
   const [currentProblem, setCurrentProblem] = useState(null);
   const [codeEval, setCodeEval] = useState(null);
   const [codingLoading, setCodingLoading] = useState(false);
+  const [codingError, setCodingError] = useState('');
   const [activeTab, setActiveTab] = useState('voice'); // 'voice' | 'coding'
 
   const mediaRecorderRef = useRef(null);
@@ -31,105 +34,173 @@ export default function InterviewArena() {
   const timerRef         = useRef(null);
   const transcriptEndRef = useRef(null);
 
-  // Load initial or resume
-  useEffect(() => {
-    if (state?.initial) {
-      const { interview: iv, audioBase64, question } = state.initial;
-      setInterview(iv);
-      setMessages([{ role: 'AI', text: question }]);
-      if (audioBase64) playAudio(audioBase64);
-    } else {
-      api.get(`/interviews/${id}`).then(r => {
-        setInterview(r.data);
-        setMessages(r.data.messages || []);
-        if (r.data.status === 'COMPLETED') setEnded(true);
-      });
-    }
-    return () => {
-      stopRecording();
-      audioPlayerRef.current.pause();
-    };
-  }, [id]);
+  const [loadError, setLoadError] = useState('');
 
   useEffect(() => { transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
 
-  const playAudio = (base64) => {
-    const url = `data:audio/mp3;base64,${base64}`;
-    audioPlayerRef.current.src = url;
+  // Load the opening turn handed over by the dashboard, or resume from the API.
+  /**
+   * Play a base64 clip returned by the API. The MIME type comes from the
+   * server (Gemini TTS yields WAV, not mp3) — guessing it breaks playback.
+   * Autoplay can be blocked before the first user gesture, so fall back to
+   * text-only rather than getting stuck in the 'speaking' state.
+   */
+  const playAudio = useCallback((base64, mimeType = 'audio/wav') => {
+    if (!base64) { setStatus('idle'); setAudioStatus(''); return; }
+
+    const player = audioPlayerRef.current;
+    player.src = `data:${mimeType};base64,${base64}`;
     setStatus('speaking');
     setAudioStatus('AI is speaking…');
-    audioPlayerRef.current.play();
-    audioPlayerRef.current.onended = () => { setStatus('idle'); setAudioStatus(''); };
+
+    const finish = () => { setStatus('idle'); setAudioStatus(''); };
+    player.onended = finish;
+    player.onerror = finish;
+
+    player.play().catch(() => {
+      setStatus('idle');
+      setAudioStatus('Audio is blocked by your browser — read the question below.');
+    });
+  }, []);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    if (state?.initial) {
+      const { interview: iv, audioBase64, audioMimeType, question } = state.initial;
+      setInterview(iv);
+      setMessages([{ role: 'AI', text: question }]);
+      if (audioBase64) playAudio(audioBase64, audioMimeType);
+    } else {
+      api.get(`/interviews/${id}`)
+        .then(r => {
+          if (cancelled) return;
+          setInterview(r.data);
+          setMessages(r.data.messages || []);
+          if (r.data.status !== 'ONGOING') setEnded(true);
+        })
+        .catch(err => {
+          if (!cancelled) setLoadError(errorMessage(err, 'Could not load this interview.'));
+        });
+    }
+
+    return () => { cancelled = true; };
+  }, [id, state, playAudio]);
+
+  // Stop the mic and audio when leaving the page.
+  useEffect(() => {
+    const player = audioPlayerRef.current;
+    return () => {
+      clearTimeout(timerRef.current);
+      const rec = mediaRecorderRef.current;
+      if (rec?.state === 'recording') rec.stop();
+      rec?.stream?.getTracks().forEach(t => t.stop());
+      player.pause();
+    };
+  }, []);
+
+  /** Pick a container the browser can actually record. Safari has no webm. */
+  const pickMimeType = () => {
+    const candidates = [
+      'audio/webm;codecs=opus',
+      'audio/webm',
+      'audio/mp4',
+      'audio/ogg;codecs=opus',
+    ];
+    return candidates.find(t => MediaRecorder.isTypeSupported?.(t)) || '';
   };
+
+  const stopRecording = useCallback(() => {
+    clearTimeout(timerRef.current);
+    const rec = mediaRecorderRef.current;
+    if (rec?.state === 'recording') {
+      rec.stop();
+      rec.stream.getTracks().forEach(t => t.stop());
+    }
+  }, []);
 
   const startRecording = async () => {
-    if (status !== 'idle' && status !== 'speaking') return;
+    if (status === 'recording' || status === 'processing') return;
     audioPlayerRef.current.pause();
-    setStatus('recording');
-    setAudioStatus('Listening…');
-    audioChunksRef.current = [];
 
-    const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-    const recorder = new MediaRecorder(stream, { mimeType: 'audio/webm;codecs=opus' });
-    recorder.ondataavailable = e => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
-    recorder.onstop = handleStop;
-    recorder.start();
-    mediaRecorderRef.current = recorder;
-    timerRef.current = setTimeout(stopRecording, RECORDING_LIMIT_MS);
-  };
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const mimeType = pickMimeType();
+      const recorder = new MediaRecorder(stream, mimeType ? { mimeType } : undefined);
 
-  const stopRecording = () => {
-    clearTimeout(timerRef.current);
-    if (mediaRecorderRef.current?.state === 'recording') {
-      mediaRecorderRef.current.stop();
-      mediaRecorderRef.current.stream.getTracks().forEach(t => t.stop());
+      audioChunksRef.current = [];
+      recorder.ondataavailable = e => { if (e.data.size > 0) audioChunksRef.current.push(e.data); };
+      recorder.onstop = () => handleStop(recorder.mimeType || mimeType || 'audio/webm');
+      recorder.start();
+
+      mediaRecorderRef.current = recorder;
+      setStatus('recording');
+      setAudioStatus('Listening…');
+      timerRef.current = setTimeout(stopRecording, RECORDING_LIMIT_MS);
+    } catch (err) {
+      setStatus('idle');
+      setAudioStatus(
+        err?.name === 'NotAllowedError'
+          ? 'Microphone access was blocked. Enable it in your browser settings to answer.'
+          : 'No microphone was found. Connect one and try again.'
+      );
     }
   };
 
-  const handleStop = useCallback(async () => {
+  const handleStop = useCallback(async (mimeType = 'audio/webm') => {
+    const chunks = audioChunksRef.current;
+    if (!chunks.length) {
+      setStatus('idle');
+      setAudioStatus('Nothing was recorded. Try holding the mic a little longer.');
+      return;
+    }
+
     setStatus('processing');
     setAudioStatus('Analysing your answer…');
 
-    const blob = new Blob(audioChunksRef.current, { type: 'audio/webm' });
+    const container = mimeType.split(';')[0];
+    const ext = container.includes('mp4') ? 'm4a' : container.includes('ogg') ? 'ogg' : 'webm';
+    const blob = new Blob(chunks, { type: container });
+
     const formData = new FormData();
-    formData.append('audio', blob, 'recording.webm');
-    if (code.trim() && code !== '// Write your solution here\n') {
-      formData.append('code', code);
-    }
+    formData.append('audio', blob, `recording.${ext}`);
+    if (code.trim() && code !== DEFAULT_CODE) formData.append('code', code);
 
     try {
-      const { data } = await api.post(`/interviews/${id}/reply`, formData, {
-        headers: { 'Content-Type': 'multipart/form-data' },
-      });
+      // Let the browser set the multipart boundary — hardcoding the header drops it.
+      const { data } = await api.post(`/interviews/${id}/reply`, formData);
 
-      setMessages(prev => [...prev, { role: 'CANDIDATE', text: data.transcript }]);
+      setMessages(prev => [...prev, {
+        role: 'CANDIDATE',
+        text: data.transcript || '(no audible answer)',
+      }]);
 
       if (data.action === 'end') {
-        setMessages(prev => [...prev, { role: 'AI', text: 'Great interview! Generating your report…' }]);
+        setMessages(prev => [...prev, { role: 'AI', text: 'That wraps up the interview. Generating your report…' }]);
         setEnded(true);
         setStatus('idle');
         setAudioStatus('');
-        setTimeout(() => navigate(`/report/${id}`), 2000);
+        setTimeout(() => navigate(`/report/${id}`), 1800);
       } else {
         setMessages(prev => [...prev, { role: 'AI', text: data.aiText }]);
-        playAudio(data.audioBase64);
+        playAudio(data.audioBase64, data.audioMimeType);
       }
     } catch (err) {
       setStatus('idle');
-      setAudioStatus('Error processing your answer. Please try again.');
-      console.error(err);
+      setAudioStatus(errorMessage(err, 'Could not process that answer. Please try again.'));
     }
-  }, [id, code, navigate]);
+  }, [id, code, navigate, playAudio]);
 
   const forceFinish = async () => {
     if (!window.confirm('End the interview now and generate your report?')) return;
     try {
       setStatus('processing');
+      setAudioStatus('Generating your report…');
       await api.post(`/interviews/${id}/finish`);
       navigate(`/report/${id}`);
     } catch (err) {
-      alert('Failed to end interview');
       setStatus('idle');
+      setAudioStatus(errorMessage(err, 'Could not end the interview. Please try again.'));
     }
   };
 
@@ -145,22 +216,23 @@ export default function InterviewArena() {
         interviewId: id,
       });
       setCurrentProblem(data);
-      setCode(data.starterCode || '// Write your solution here\n');
+      setCode(data.starterCode || DEFAULT_CODE);
       setMessages(prev => [...prev, {
         role: 'AI',
-        text: `🎯 Coding Challenge: **${data.title}**\n\n${data.description}`,
+        text: `Coding challenge — ${data.title}\n\n${data.description}`,
       }]);
     } catch (err) {
-      alert('Failed to generate problem: ' + (err.response?.data?.error || err.message));
+      setCodingError(errorMessage(err, 'Could not generate a problem.'));
     } finally {
       setCodingLoading(false);
     }
   };
 
   const evaluateCode = async () => {
-    if (!currentProblem) return alert('Get a coding problem first');
-    if (!code.trim() || code === '// Write your solution here\n') return alert('Write some code first');
+    if (!currentProblem) return setCodingError('Generate a coding problem first.');
+    if (!code.trim() || code === DEFAULT_CODE) return setCodingError('Write some code before submitting.');
     setCodingLoading(true);
+    setCodingError('');
     try {
       const { data } = await api.post('/coding/evaluate', {
         code,
@@ -169,8 +241,9 @@ export default function InterviewArena() {
         interviewId: id,
       });
       setCodeEval(data);
+      setMessages(prev => [...prev, { role: 'AI', text: `Code review — ${data.feedback}` }]);
     } catch (err) {
-      alert('Failed to evaluate code: ' + (err.response?.data?.error || err.message));
+      setCodingError(errorMessage(err, 'Could not evaluate your code.'));
     } finally {
       setCodingLoading(false);
     }
@@ -179,19 +252,19 @@ export default function InterviewArena() {
   const getFollowUp = async () => {
     if (!currentProblem || !codeEval) return;
     setCodingLoading(true);
+    setCodingError('');
     try {
+      // The API persists the question to the transcript and voices it for us.
       const { data } = await api.post('/coding/followup', {
         code,
         problem: currentProblem,
         previousFeedback: codeEval.feedback,
+        interviewId: id,
       });
       setMessages(prev => [...prev, { role: 'AI', text: data.question }]);
-      if (interview?.status === 'ONGOING') playAudio && await api.post(`/interviews/${id}/reply`, 
-        // Just add as a message, no audio needed
-        Object.assign(new FormData(), { append: () => {} })
-      );
+      playAudio(data.audioBase64, data.audioMimeType);
     } catch (err) {
-      alert('Failed to get follow-up: ' + (err.response?.data?.error || err.message));
+      setCodingError(errorMessage(err, 'Could not get a follow-up question.'));
     } finally {
       setCodingLoading(false);
     }
@@ -201,8 +274,20 @@ export default function InterviewArena() {
   const isProcessing = status === 'processing';
   const isSpeaking   = status === 'speaking';
 
+  if (loadError) {
+    return (
+      <div className="loading-center">
+        <p style={{ color: 'var(--danger, #EF4444)' }}>{loadError}</p>
+        <button className="btn btn-primary btn-sm" onClick={() => navigate('/dashboard')}>
+          Back to dashboard
+        </button>
+      </div>
+    );
+  }
+
   return (
-    <div className="arena">
+    <ProctoringWrapper interviewId={id}>
+      <div className="arena">
       {/* Topbar */}
       <div className="arena-topbar">
         <button className="btn btn-ghost btn-sm" onClick={() => navigate('/dashboard')}>
@@ -240,6 +325,7 @@ export default function InterviewArena() {
           {/* Problem Description (when in coding mode) */}
           {activeTab === 'coding' && (
             <div className="problem-panel">
+              {codingError && <div className="inline-error" role="alert">{codingError}</div>}
               {!currentProblem ? (
                 <div className="problem-empty">
                   <Code2 size={36} style={{ color: 'var(--accent-secondary)', opacity: 0.5 }} />
@@ -407,6 +493,7 @@ export default function InterviewArena() {
         </div>
       </div>
     </div>
+    </ProctoringWrapper>
   );
 }
 

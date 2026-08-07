@@ -1,8 +1,9 @@
 import { BrowserRouter, Routes, Route, Navigate } from 'react-router-dom';
-import { AuthProvider } from './context/AuthContext';
+import { AuthProvider } from './context/AuthContext.jsx';
 import ProtectedRoute from './components/ProtectedRoute';
 import LandingPage from './pages/LandingPage';
 import AuthPage from './pages/AuthPage';
+import OAuthSuccess from './pages/OAuthSuccess';
 import Dashboard from './pages/Dashboard';
 import InterviewArena from './pages/InterviewArena';
 import ReportPage from './pages/ReportPage';
@@ -12,8 +13,11 @@ export default function App() {
     <AuthProvider>
       <BrowserRouter>
         <Routes>
-          <Route path="/"           element={<LandingPage />} />
-          <Route path="/login"      element={<AuthPage />} />
+          <Route path="/"      element={<LandingPage />} />
+          <Route path="/login" element={<AuthPage />} />
+
+          {/* OAuth redirect target — reads the JWT out of the URL fragment */}
+          <Route path="/oauth-success" element={<OAuthSuccess />} />
 
           <Route path="/dashboard" element={
             <ProtectedRoute><Dashboard /></ProtectedRoute>
@@ -26,9 +30,6 @@ export default function App() {
           <Route path="/report/:id" element={
             <ProtectedRoute><ReportPage /></ProtectedRoute>
           } />
-
-          {/* OAuth success redirect — token set in cookie, just forward to dashboard */}
-          <Route path="/oauth-success" element={<Navigate to="/dashboard" replace />} />
 
           {/* Catch-all */}
           <Route path="*" element={<Navigate to="/" replace />} />

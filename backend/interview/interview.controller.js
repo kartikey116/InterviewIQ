@@ -1,61 +1,74 @@
 import * as service from './interview.service.js';
 
+const VALID_DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'];
+
+/** Map a service error onto an HTTP status, defaulting to 500. */
+const fail = (res, error, label) => {
+  const status = error.status || 500;
+  if (status >= 500) console.error(`${label} error:`, error);
+  res.status(status).json({ error: error.message });
+};
+
 export const startInterviewController = async (req, res) => {
   try {
-    const { topic, difficulty } = req.body;
+    const topic = typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
+    const difficulty = (req.body.difficulty || 'MEDIUM').toUpperCase();
+
     if (!topic) return res.status(400).json({ error: 'Topic is required' });
+    if (topic.length > 120) return res.status(400).json({ error: 'Topic is too long' });
+    if (!VALID_DIFFICULTIES.includes(difficulty)) {
+      return res.status(400).json({ error: `Difficulty must be one of ${VALID_DIFFICULTIES.join(', ')}` });
+    }
 
-    const result = await service.startInterview({
-      userId: req.user.userId,
-      topic,
-      difficulty,
-    });
-
+    const result = await service.startInterview({ userId: req.user.userId, topic, difficulty });
     res.status(201).json(result);
   } catch (error) {
-    console.error('startInterview error:', error);
-    res.status(500).json({ error: error.message });
+    fail(res, error, 'startInterview');
   }
 };
 
 export const replyController = async (req, res) => {
   try {
-    const { id: interviewId } = req.params;
-    const codeSnapshot = req.body.code || null;
-
-    if (!req.file) return res.status(400).json({ error: 'Audio file required' });
+    if (!req.file) return res.status(400).json({ error: 'Audio recording is required' });
 
     const result = await service.replyToInterview({
-      interviewId,
+      interviewId: req.params.id,
+      userId: req.user.userId,
       audioBuffer: req.file.buffer,
-      codeSnapshot,
+      audioMimeType: req.file.mimetype || 'audio/webm',
+      codeSnapshot: req.body.code || null,
     });
 
     res.json(result);
   } catch (error) {
-    console.error('reply error:', error);
-    res.status(500).json({ error: error.message });
+    fail(res, error, 'reply');
   }
 };
 
 export const finishInterviewController = async (req, res) => {
   try {
-    const { id: interviewId } = req.params;
-    const interview = await service.finishInterview(interviewId);
+    const interview = await service.finishInterview(req.params.id, req.user.userId);
     res.json(interview);
   } catch (error) {
-    console.error('finishInterview error:', error);
-    res.status(500).json({ error: error.message });
+    fail(res, error, 'finishInterview');
+  }
+};
+
+export const abandonInterviewController = async (req, res) => {
+  try {
+    const interview = await service.abandonInterview(req.params.id, req.user.userId);
+    res.json(interview);
+  } catch (error) {
+    fail(res, error, 'abandonInterview');
   }
 };
 
 export const getInterviewController = async (req, res) => {
   try {
-    const interview = await service.getInterview(req.params.id);
-    if (!interview) return res.status(404).json({ error: 'Interview not found' });
+    const interview = await service.getInterview(req.params.id, req.user.userId);
     res.json(interview);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    fail(res, error, 'getInterview');
   }
 };
 
@@ -64,6 +77,31 @@ export const getUserInterviewsController = async (req, res) => {
     const interviews = await service.getUserInterviews(req.user.userId);
     res.json(interviews);
   } catch (error) {
-    res.status(500).json({ error: error.message });
+    fail(res, error, 'getUserInterviews');
+  }
+};
+
+const VIOLATION_TYPES = [
+  'TAB_SWITCH', 'FULLSCREEN_EXIT', 'SCREEN_SHARE_STOPPED', 'MIC_MUTED',
+  'CAMERA_DISABLED', 'MULTIPLE_FACES_DETECTED', 'NO_FACE_DETECTED', 'COPY_PASTE_ATTEMPT',
+];
+
+export const logProctoringEventController = async (req, res) => {
+  try {
+    const { type, description } = req.body;
+    if (!type) return res.status(400).json({ error: 'Violation type is required' });
+    if (!VIOLATION_TYPES.includes(type)) {
+      return res.status(400).json({ error: `Invalid violation type. Expected one of: ${VIOLATION_TYPES.join(', ')}` });
+    }
+
+    const result = await service.logProctoringEvent({
+      interviewId: req.params.id,
+      userId: req.user.userId,
+      type,
+      description,
+    });
+    res.json(result);
+  } catch (error) {
+    fail(res, error, 'logProctoringEvent');
   }
 };

@@ -1,220 +1,174 @@
-# InterviewIQ
-# 🎤 InterviewIQ – Human-Like AI Interview Platform
+# 🎤 InterviewIQ — Human-Like AI Interview Platform
 
-> **InterviewIQ** is a voice-based AI interview platform that conducts **adaptive technical interviews**, evaluates both **coding and spoken reasoning**, and provides **transparent, explainable feedback**, simulating a real human interviewer.
-
----
-
-## 🚀 Why VivaAI?
-
-Traditional interview platforms:
-- Ask fixed questions
-- Evaluate only final answers
-- Provide little or no feedback
-- Ignore how candidates think and explain
-
-**VivaAI solves this by making interviews conversational, adaptive, and explainable.**
+> A voice-based AI interview platform that conducts **adaptive technical interviews**, evaluates both **written code and spoken reasoning**, and returns **transparent, explainable feedback** — simulating a real human interviewer.
 
 ---
 
-## 🧩 Problem Statement
+## Why InterviewIQ?
 
-Technical interviews today face several challenges:
+Traditional practice platforms ask fixed questions, grade only the final answer, and hand back an opaque verdict. They never ask *why* you chose an approach.
 
-- ❌ Manual interviews don’t scale
-- ❌ Inconsistent evaluation between interviewers
-- ❌ Coding platforms ignore reasoning & explanation
-- ❌ Candidates receive opaque “Rejected” results
-- ❌ No learning-oriented feedback
+InterviewIQ makes the interview **conversational, adaptive, and explainable**:
 
----
-
-## 💡 Solution Overview
-
-VivaAI is a **voice-driven AI interview system** that:
-
-- Conducts interviews like a **human interviewer**
-- Dynamically adapts questions based on responses
-- Evaluates **both typed code and spoken explanations**
-- Asks **human-like follow-up questions**
-- Generates **clear, actionable interview feedback**
+- The AI speaks each question aloud; you answer by speaking
+- Every answer is analysed before the next question is chosen
+- Both your code **and** your explanation are scored
+- You get strengths, gaps, and a hiring recommendation you can act on
 
 ---
 
-## 🧠 Key Features
+## Features
 
-### 🎤 Voice-Based Interviews
-- AI speaks questions using Text-to-Speech
-- Candidate answers by speaking
-- Speech is converted to text for analysis
-- Natural, conversational experience
-
----
-
-### 🔁 Dynamic Questioning Engine
-- No fixed question list
-- Backend analyzes every answer
-- Difficulty adapts in real time:
-  - Ask follow-ups
-  - Increase or decrease difficulty
-  - Switch topics
-  - Start coding round
+| | |
+|---|---|
+| 🎤 **Voice interviews** | Questions are spoken via TTS, your answers are transcribed and analysed |
+| 🔁 **Adaptive questioning** | No fixed list — follow-ups, hints, and difficulty adjust to your answers |
+| 💻 **Coding round** | Monaco editor with an AI-generated problem, evaluated for correctness, complexity, and edge cases |
+| 🧠 **Dual evaluation** | Code quality *and* clarity of reasoning are scored separately |
+| 👁️ **Proctoring** | Webcam face detection flags absence, multiple faces, and tab-switching; three strikes ends the session |
+| 📊 **Explainable report** | Per-dimension scores, strengths, weaknesses, and next steps |
+| 🔐 **Auth** | Email/password plus Google and GitHub OAuth |
 
 ---
 
-### 💻 Human-Like Coding Interviews
-- AI speaks the coding question
-- Code editor opens
-- Candidate:
-  - Writes code (typed)
-  - Explains solution (spoken)
+## Tech Stack
+
+**Frontend** — React 19 (Vite), React Router, Monaco Editor, `face-api.js`, MediaRecorder + Web Audio API, Recharts
+
+**Backend** — Node.js + Express 5, Prisma 7 ORM, PostgreSQL (Neon serverless), JWT + Passport, Multer, Swagger UI
+
+**AI** — Google Gemini fills all three roles:
+
+| Purpose | Default model | Override |
+|---|---|---|
+| Reasoning & evaluation | `gemini-3.1-pro-preview` | `GEMINI_MODEL_REASONING` |
+| Speech-to-text | `gemini-3.1-flash-lite` | `GEMINI_MODEL_TRANSCRIBE` |
+| Text-to-speech | `gemini-3.1-flash-tts-preview` | `GEMINI_MODEL_TTS` |
 
 ---
 
-### 🧠 Dual Evaluation (Core Innovation)
+## Getting Started
 
-Both code and explanation are evaluated together:
+### Prerequisites
 
-| Aspect | Evaluated |
-|------|----------|
-| Code | Correctness, time & space complexity, edge cases |
-| Explanation | Clarity, confidence, reasoning |
+- Node.js 20+
+- A PostgreSQL database (a free [Neon](https://neon.tech) project works)
+- A [Google AI Studio](https://aistudio.google.com/apikey) API key
 
-This mirrors **real human technical interviews**.
+### 1. Backend
 
----
+```bash
+cd backend
+npm install
+cp .env.example .env      # then fill in the values below
+npx prisma migrate dev    # creates the schema
+npm run dev               # http://localhost:5000
+```
 
-### ❓ Intelligent Follow-Up Questions
-AI asks questions humans usually ask:
-- Why did you choose this approach?
-- What is the time complexity?
-- Can this be optimized?
-- What happens in edge cases?
+Required in `backend/.env`:
 
----
+```ini
+DATABASE_URL="postgresql://user:pass@host/db?sslmode=require"
+GEMINI_API_KEY="your-key"
+JWT_SECRET="a-long-random-string"
+CLIENT_URL="http://localhost:5173"
+```
 
-### 📊 Transparent Final Report
-Instead of just a score, VivaAI provides:
-- Strengths
-- Weaknesses
-- Coding vs reasoning gap
-- Improvement suggestions
-- Hiring recommendation
+OAuth is optional — leave the client IDs blank and those buttons return a clear
+"not configured" message instead of failing. To enable it, set
+`GOOGLE_CLIENT_ID`/`GOOGLE_CLIENT_SECRET` (and/or the GitHub pair) with the
+callback `http://localhost:5000/api/auth/<provider>/callback`.
 
----
+### 2. Frontend
 
-### 🎓 Two Interview Modes
-- **Evaluation Mode** → Hiring-focused
-- **Learning Mode** → Skill improvement & guidance
+```bash
+cd frontend
+npm install
+npm run dev               # http://localhost:5173
+```
 
----
+Set `VITE_API_URL` in `frontend/.env` if the API isn't on `localhost:5000`.
 
-## 🏗️ System Architecture (High-Level)
+### 3. Verify
 
-Candidate (Voice + Code)
-|
-Speech-to-Text (OpenAI Whisper)
-|
-Interview Orchestrator (Backend)
-|
-AI Reasoning (Anthropic Claude)
-|
-Text-to-Speech (OpenAI / ElevenLabs)
-|
-Final Report + Feedback
-
+```bash
+cd backend
+npm run smoke             # 39 checks against a running server
+```
 
 ---
 
-## 🤖 AI & Technology Stack
+## Interview Flow
 
-### AI Models
-| Purpose | Model |
-|------|------|
-| Speech-to-Text | OpenAI Whisper |
-| Text-to-Speech | OpenAI TTS / ElevenLabs |
-| Reasoning & Evaluation | Anthropic Claude |
-| Code Execution | Docker + Test Runner |
+```
+Start interview
+   → AI speaks the opening question
+   → Candidate answers by voice
+   → Transcribe → analyse → decide next move
+        ├─ Follow-up question
+        ├─ Coding challenge (write code, then explain it aloud)
+        └─ End interview
+   → Final report: scores, strengths, gaps, recommendation
+```
 
----
-
-### Backend
-- Node.js + Express
-- Redis (live interview state)
-- MongoDB (interview logs)
-- PostgreSQL (auth & users)
-- Docker (secure code execution)
+The AI ends the session once enough substantive exchanges have happened, and the
+candidate can also end it early from the arena.
 
 ---
 
-### Frontend
-- React / Next.js
-- Web Audio API (voice input/output)
-- Monaco Editor (coding)
+## Project Layout
+
+```
+backend/
+  ai/          Gemini wrappers: transcription, TTS, interview engine, reports
+  auth/        Local + OAuth login, JWT issuing, Passport strategies
+  interview/   Session lifecycle, turn handling, proctoring events
+  coding/      Problem generation, code evaluation, follow-ups
+  report/      Report retrieval and regeneration
+  prisma/      Schema and migrations
+  scripts/     End-to-end smoke test
+frontend/
+  src/pages/       Landing, auth, dashboard, arena, report
+  src/components/  Navbar, proctoring wrapper, route guard
+  src/context/     Auth provider and hook
+```
 
 ---
 
-## 🔄 Interview Flow
+## API
 
-Start Interview
-→ AI asks question (voice)
-→ Candidate answers (voice)
-→ Answer analysis
-→ Dynamic follow-up OR Coding round
-→ Code submission
-→ Spoken explanation
-→ Follow-ups
-→ Interview ends
-→ Final report generated
+Swagger UI is served at `http://localhost:5000/api-docs` while the server runs.
 
+| Method | Endpoint | Purpose |
+|---|---|---|
+| `POST` | `/api/auth/register` · `/login` | Local auth, returns a JWT |
+| `GET` | `/api/auth/me` | Current profile |
+| `GET` | `/api/auth/google` · `/github` | Start OAuth |
+| `GET` | `/api/interviews` | List your sessions |
+| `POST` | `/api/interviews/start` | Begin a session |
+| `POST` | `/api/interviews/:id/reply` | Submit an audio answer (multipart) |
+| `POST` | `/api/interviews/:id/finish` · `/abandon` | End a session |
+| `POST` | `/api/interviews/:id/proctoring` | Log a violation |
+| `POST` | `/api/coding/problem` · `/evaluate` · `/followup` | Coding round |
+| `GET` | `/api/reports/:interviewId` | Fetch a report |
 
----
-
-## 🧠 What Makes VivaAI Different?
-
-| Feature | Traditional Platforms | VivaAI |
-|------|----------------------|--------|
-| Voice interview | ❌ | ✅ |
-| Dynamic questioning | ❌ | ✅ |
-| Coding + explanation | ❌ | ✅ |
-| Human-like follow-ups | ❌ | ✅ |
-| Explainable feedback | ❌ | ✅ |
-| Learning mode | ❌ | ✅ |
+All `/api/interviews`, `/api/coding`, and `/api/reports` routes require
+`Authorization: Bearer <token>` and enforce per-user ownership.
 
 ---
 
-## 🧪 MVP Scope (Current)
-- Voice-based interview
-- Dynamic follow-ups
-- One coding problem
-- Code + explanation evaluation
-- Final report generation
+## Roadmap
+
+- Interview replay with synced audio and code
+- Recruiter dashboard and candidate comparison
+- Skill heatmaps across sessions
+- Sandboxed code execution against real test cases
+- Multi-language coding support
 
 ---
 
-## 🚀 Future Enhancements
-- Interview replay
-- Recruiter dashboard
-- Skill heatmaps
-- Multi-language support
-- Difficulty auto-tuning
-- Bias-aware scoring improvements
+## Resume-Ready Description
 
----
-
-## 🧾 Resume-Ready Description
-
-> Built a voice-based AI interview platform that conducts adaptive technical interviews, evaluates both coding and reasoning, and provides transparent, human-like feedback at scale.
-
----
-
-## 👨‍💻 Author
-
-**Kartikey**  
-CSE | Backend & AI Systems  
-Project for learning, research, and portfolio use.
-
----
-
-## 📄 License
-This project is for educational and research purposes.
+> Built a voice-based AI interview platform that conducts adaptive technical
+> interviews, evaluates both coding and spoken reasoning, proctors sessions via
+> webcam, and generates transparent, explainable feedback at scale.

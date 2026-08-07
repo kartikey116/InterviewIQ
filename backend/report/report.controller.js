@@ -1,60 +1,44 @@
 import * as reportService from './report.service.js';
 
-/**
- * GET /api/reports/:interviewId
- * Full report with transcript
- */
+const fail = (res, error, label) => {
+  const status = error.status || 500;
+  if (status >= 500) console.error(`${label} error:`, error);
+  res.status(status).json({ error: error.message });
+};
+
+/** GET /api/reports/:interviewId — full report with transcript */
 export const getReportController = async (req, res) => {
   try {
     const report = await reportService.getReport(req.params.interviewId, req.user.userId);
     res.json(report);
   } catch (err) {
-    const status = err.message === 'Unauthorized' ? 403
-      : err.message === 'Interview not found' ? 404
-      : err.message.includes('not yet') ? 422
-      : 500;
-    res.status(status).json({ error: err.message });
+    fail(res, err, 'getReport');
   }
 };
 
-/**
- * GET /api/reports
- * List all completed reports for this user (summary)
- */
+/** GET /api/reports — completed report summaries for this user */
 export const getUserReportsController = async (req, res) => {
   try {
-    const reports = await reportService.getUserReports(req.user.userId);
-    res.json(reports);
+    res.json(await reportService.getUserReports(req.user.userId));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, err, 'getUserReports');
   }
 };
 
-/**
- * POST /api/reports/:interviewId/regenerate
- * Re-run AI evaluation on existing transcript
- */
+/** POST /api/reports/:interviewId/regenerate — re-run evaluation */
 export const regenerateReportController = async (req, res) => {
   try {
-    const result = await reportService.regenerateReport(req.params.interviewId, req.user.userId);
-    res.json(result);
+    res.json(await reportService.regenerateReport(req.params.interviewId, req.user.userId));
   } catch (err) {
-    const status = err.message === 'Unauthorized' ? 403
-      : err.message === 'Interview not found' ? 404
-      : 500;
-    res.status(status).json({ error: err.message });
+    fail(res, err, 'regenerateReport');
   }
 };
 
-/**
- * GET /api/reports/stats
- * Aggregated statistics across all reports for this user
- */
+/** GET /api/reports/stats — aggregated statistics */
 export const getReportStatsController = async (req, res) => {
   try {
-    const stats = await reportService.getReportStats(req.user.userId);
-    res.json(stats);
+    res.json(await reportService.getReportStats(req.user.userId));
   } catch (err) {
-    res.status(500).json({ error: err.message });
+    fail(res, err, 'getReportStats');
   }
 };

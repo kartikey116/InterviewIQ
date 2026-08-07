@@ -1,62 +1,80 @@
 import * as codingService from './coding.service.js';
 
+const fail = (res, error, label) => {
+  const status = error.status || 500;
+  if (status >= 500) console.error(`${label} error:`, error);
+  res.status(status).json({ error: error.message });
+};
+
 /**
  * POST /api/coding/problem
- * Generate a new coding problem via Claude
- *
- * Body: { topic, difficulty, interviewId? }
+ * Body: { topic, difficulty?, language?, interviewId? }
  */
 export const generateProblemController = async (req, res) => {
   try {
-    const { topic, difficulty = 'MEDIUM', interviewId } = req.body;
+    const topic = typeof req.body.topic === 'string' ? req.body.topic.trim() : '';
     if (!topic) return res.status(400).json({ error: 'Topic is required' });
 
-    const problem = await codingService.generateCodingProblem({ topic, difficulty, interviewId });
+    const difficulty = (req.body.difficulty || 'MEDIUM').toUpperCase();
+    if (!['EASY', 'MEDIUM', 'HARD'].includes(difficulty)) {
+      return res.status(400).json({ error: 'Difficulty must be one of EASY, MEDIUM, HARD' });
+    }
+
+    const problem = await codingService.generateCodingProblem({
+      topic,
+      difficulty,
+      interviewId: req.body.interviewId || null,
+      userId: req.user.userId,
+      language: req.body.language || 'JavaScript',
+    });
     res.status(201).json(problem);
   } catch (err) {
-    console.error('generateProblem error:', err);
-    res.status(500).json({ error: err.message });
+    fail(res, err, 'generateProblem');
   }
 };
 
 /**
  * POST /api/coding/evaluate
- * Evaluate a candidate's code submission
- *
  * Body: { code, problem, language?, interviewId? }
  */
 export const evaluateCodeController = async (req, res) => {
   try {
     const { code, problem, language, interviewId } = req.body;
-
     if (!code) return res.status(400).json({ error: 'Code is required' });
     if (!problem) return res.status(400).json({ error: 'Problem context is required' });
 
-    const evaluation = await codingService.evaluateCode({ code, problem, language, interviewId });
+    const evaluation = await codingService.evaluateCode({
+      code,
+      problem,
+      language,
+      interviewId: interviewId || null,
+      userId: req.user.userId,
+    });
     res.json(evaluation);
   } catch (err) {
-    console.error('evaluateCode error:', err);
-    res.status(500).json({ error: err.message });
+    fail(res, err, 'evaluateCode');
   }
 };
 
 /**
  * POST /api/coding/followup
- * Get a follow-up question about the candidate's code
- *
- * Body: { code, problem, previousFeedback }
+ * Body: { code, problem, previousFeedback?, interviewId? }
  */
 export const getFollowUpController = async (req, res) => {
   try {
-    const { code, problem, previousFeedback = '' } = req.body;
-
+    const { code, problem, previousFeedback = '', interviewId } = req.body;
     if (!code) return res.status(400).json({ error: 'Code is required' });
     if (!problem) return res.status(400).json({ error: 'Problem context is required' });
 
-    const question = await codingService.getCodeFollowUp({ code, problem, previousFeedback });
-    res.json({ question });
+    const result = await codingService.getCodeFollowUp({
+      code,
+      problem,
+      previousFeedback,
+      interviewId: interviewId || null,
+      userId: req.user.userId,
+    });
+    res.json(result);
   } catch (err) {
-    console.error('getFollowUp error:', err);
-    res.status(500).json({ error: err.message });
+    fail(res, err, 'getFollowUp');
   }
 };

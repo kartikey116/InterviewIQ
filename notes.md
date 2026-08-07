@@ -30,3 +30,18 @@
 
       Display Prisma debug info
       $ prisma debug
+
+
+      neon ===
+      # This creates the tables in Neon and generates the Prisma Client
+      npx prisma migrate dev --name init
+
+      # This opens a UI at http://localhost:5555
+        npx prisma studio
+
+        # If you run into issues or just want to be 100% sure the connection is "alive," use these:
+     npx prisma db pull
+     # If you change your schema and just want Neon to match it immediately (caution: this can reset data in dev):
+     npx prisma db push
+     # To regenerate the client (after updating your config/prisma.js):
+     npx prisma generate

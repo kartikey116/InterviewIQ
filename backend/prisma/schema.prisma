@@ -44,6 +44,7 @@ model Interview {
 
   user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
   messages InterviewMessage[]
+  proctoringEvents ProctoringEvent[]
 }
 
 model InterviewMessage {
@@ -78,4 +79,27 @@ enum InterviewStatus {
 enum MessageRole {
   AI
   CANDIDATE
+}
+
+model ProctoringEvent {
+  id          String        @id @default(uuid())
+  interviewId String
+  type        ViolationType
+  description String?       @db.Text
+  createdAt   DateTime      @default(now())
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
+
+  @@index([interviewId])
+}
+
+enum ViolationType {
+  TAB_SWITCH
+  FULLSCREEN_EXIT
+  SCREEN_SHARE_STOPPED
+  MIC_MUTED
+  CAMERA_DISABLED
+  MULTIPLE_FACES_DETECTED
+  NO_FACE_DETECTED
+  COPY_PASTE_ATTEMPT
 }

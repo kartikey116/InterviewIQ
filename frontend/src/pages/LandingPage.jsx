@@ -29,7 +29,7 @@ export default function LandingPage() {
         <div className="hero-glow" />
         <div className="container">
           <div className="hero-badge">
-            <span>✦</span> Powered by Claude AI + OpenAI Whisper
+            <span>✦</span> Powered by Google Gemini
           </div>
           <h1>
             The AI Interviewer That Thinks<br />
