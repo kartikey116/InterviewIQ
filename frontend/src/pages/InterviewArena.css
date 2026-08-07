@@ -388,3 +388,43 @@
   font-size: 0.8rem;
   color: var(--warning);
 }
+
+/* ── Finish Confirm Modal ────────────────────────────────────── */
+.finish-confirm-overlay {
+  position: fixed;
+  top: 0; left: 0; right: 0; bottom: 0;
+  background: rgba(0, 0, 0, 0.7);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  z-index: 10000;
+  backdrop-filter: blur(4px);
+}
+
+.finish-confirm-modal {
+  background: var(--bg-card);
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  padding: 24px;
+  max-width: 400px;
+  text-align: center;
+  box-shadow: 0 10px 25px rgba(0, 0, 0, 0.5);
+}
+
+.finish-confirm-modal h3 {
+  margin-top: 0;
+  color: var(--text-primary);
+  margin-bottom: 12px;
+}
+
+.finish-confirm-modal p {
+  color: var(--text-secondary);
+  font-size: 0.95rem;
+  margin-bottom: 24px;
+}
+
+.finish-confirm-actions {
+  display: flex;
+  gap: 12px;
+  justify-content: center;
+}

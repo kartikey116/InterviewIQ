@@ -20,6 +20,8 @@ export default function InterviewArena() {
   const [status, setStatus] = useState('idle'); // idle | recording | processing | speaking
   const [audioStatus, setAudioStatus] = useState('');
   const [ended, setEnded] = useState(false);
+  const [showFinishConfirm, setShowFinishConfirm] = useState(false);
+  const [proctoringReady, setProctoringReady] = useState(false);
 
   // Coding challenge state
   const [currentProblem, setCurrentProblem] = useState(null);
@@ -65,6 +67,8 @@ export default function InterviewArena() {
 
   useEffect(() => {
     let cancelled = false;
+    
+    if (!proctoringReady) return;
 
     if (state?.initial) {
       const { interview: iv, audioBase64, audioMimeType, question } = state.initial;
@@ -85,7 +89,7 @@ export default function InterviewArena() {
     }
 
     return () => { cancelled = true; };
-  }, [id, state, playAudio]);
+  }, [id, state, playAudio, proctoringReady]);
 
   // Stop the mic and audio when leaving the page.
   useEffect(() => {
@@ -192,7 +196,7 @@ export default function InterviewArena() {
   }, [id, code, navigate, playAudio]);
 
   const forceFinish = async () => {
-    if (!window.confirm('End the interview now and generate your report?')) return;
+    setShowFinishConfirm(false);
     try {
       setStatus('processing');
       setAudioStatus('Generating your report…');
@@ -274,6 +278,29 @@ export default function InterviewArena() {
   const isProcessing = status === 'processing';
   const isSpeaking   = status === 'speaking';
 
+  const handleEditorMount = (editor, monaco) => {
+    // Disable right click menu
+    editor.onContextMenu((e) => {
+      e.event.preventDefault();
+    });
+
+    // Disable copy, paste, cut keyboard shortcuts (Ctrl/Cmd + C, V, X)
+    editor.onKeyDown((e) => {
+      if ((e.ctrlKey || e.metaKey) && (e.keyCode === monaco.KeyCode.KeyC || e.keyCode === monaco.KeyCode.KeyV || e.keyCode === monaco.KeyCode.KeyX)) {
+        e.preventDefault();
+        e.stopPropagation();
+      }
+    });
+    
+    // Hard block native clipboard events on the editor DOM node
+    const container = editor.getDomNode();
+    if (container) {
+      container.addEventListener('paste', (e) => { e.preventDefault(); e.stopPropagation(); }, true);
+      container.addEventListener('copy', (e) => { e.preventDefault(); e.stopPropagation(); }, true);
+      container.addEventListener('cut', (e) => { e.preventDefault(); e.stopPropagation(); }, true);
+    }
+  };
+
   if (loadError) {
     return (
       <div className="loading-center">
@@ -286,7 +313,7 @@ export default function InterviewArena() {
   }
 
   return (
-    <ProctoringWrapper interviewId={id}>
+    <ProctoringWrapper interviewId={id} onReady={() => setProctoringReady(true)}>
       <div className="arena">
       {/* Topbar */}
       <div className="arena-topbar">
@@ -300,7 +327,7 @@ export default function InterviewArena() {
           </span>
         </div>
         {!ended && (
-          <button className="btn btn-danger btn-sm" onClick={forceFinish} disabled={isProcessing}>
+          <button className="btn btn-danger btn-sm" onClick={() => setShowFinishConfirm(true)} disabled={isProcessing}>
             <Square size={14} /> End Interview
           </button>
         )}
@@ -407,7 +434,9 @@ export default function InterviewArena() {
               value={code}
               onChange={v => setCode(v || '')}
               theme="vs-dark"
+              onMount={handleEditorMount}
               options={{
+                automaticLayout: true,
                 fontSize: 14,
                 fontFamily: "'JetBrains Mono', monospace",
                 minimap: { enabled: false },
@@ -492,7 +521,20 @@ export default function InterviewArena() {
           </div>
         </div>
       </div>
-    </div>
+      </div>
+      
+      {showFinishConfirm && (
+        <div className="finish-confirm-overlay">
+          <div className="finish-confirm-modal">
+            <h3>Finish Interview?</h3>
+            <p>Are you sure you want to end the interview now and generate your report?</p>
+            <div className="finish-confirm-actions">
+              <button className="btn btn-ghost" onClick={() => setShowFinishConfirm(false)}>Cancel</button>
+              <button className="btn btn-danger" onClick={forceFinish}>Finish</button>
+            </div>
+          </div>
+        </div>
+      )}
     </ProctoringWrapper>
   );
 }

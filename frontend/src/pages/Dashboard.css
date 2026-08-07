@@ -114,8 +114,8 @@
 
 .modal h2 { margin-bottom: 8px; }
 
-.input-group { display: flex; flex-direction: column; gap: 6px; }
-.input-group label { font-size: 0.85rem; font-weight: 500; color: var(--text-secondary); }
+.input-group { display: flex; flex-direction: column; gap: 6px;}
+.input-group label { font-size: 0.85rem; font-weight: 500; color: var(--text-secondary);}
 
 .difficulty-pills {
   display: flex;

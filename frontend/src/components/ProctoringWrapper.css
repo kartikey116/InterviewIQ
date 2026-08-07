@@ -61,8 +61,8 @@
 
 .proctoring-pip {
   position: absolute;
-  top: 1rem;
-  right: 1rem;
+  bottom: 1.5rem;
+  left: 1.5rem;
   width: 200px;
   background: #000;
   border-radius: 8px;
@@ -72,20 +72,69 @@
   border: 2px solid #3b82f6;
 }
 
+.proctoring-pip.hidden {
+  display: none;
+}
+
 .proctoring-webcam {
   width: 100%;
   height: auto;
   display: block;
 }
 
+.proctoring-pip-controls {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  background: rgba(0, 0, 0, 0.85);
+  padding: 4px 8px;
+}
+
 .proctoring-status {
-  display: block;
-  background: rgba(0, 0, 0, 0.7);
   color: #4ade80;
-  font-size: 0.8rem;
-  padding: 4px;
-  text-align: center;
+  font-size: 0.75rem;
   font-weight: bold;
+}
+
+.pip-toggle-btn {
+  background: none;
+  border: none;
+  color: #94a3b8;
+  cursor: pointer;
+  padding: 2px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 4px;
+  transition: color 0.2s, background 0.2s;
+}
+
+.pip-toggle-btn:hover {
+  color: #fff;
+  background: rgba(255, 255, 255, 0.1);
+}
+
+.pip-unhide-btn {
+  position: absolute;
+  bottom: 1.5rem;
+  left: 1.5rem;
+  z-index: 9999;
+  width: 40px;
+  height: 40px;
+  border-radius: 50%;
+  background: rgba(0, 0, 0, 0.7);
+  border: 1px solid #3b82f6;
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  box-shadow: 0 2px 5px rgba(0,0,0,0.3);
+  transition: background 0.2s;
+}
+
+.pip-unhide-btn:hover {
+  background: rgba(0, 0, 0, 0.9);
 }
 
 .proctoring-warnings-container {
