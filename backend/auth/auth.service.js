@@ -4,6 +4,19 @@ import { Provider } from '@prisma/client';
 import jwt from 'jsonwebtoken';
 
 const register = async({name, email, password}) => {
+    if (!name || !email || !password) {
+        throw new Error('Name, email, and password are required');
+    }
+
+    if (password.length < 6) {
+        throw new Error('Password must be at least 6 characters long');
+    }
+
+    const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+    if (!emailRegex.test(email)) {
+        throw new Error('Invalid email format');
+    }
+
     const existing = await prisma.user.findUnique({where: {email}});
     if (existing) {
         throw new Error('Email already exists');
@@ -28,6 +41,10 @@ const register = async({name, email, password}) => {
 };
 
  const login = async({email, password}) => {
+    if (!email || !password) {
+        throw new Error('Email and password are required');
+    }
+
     const user = await prisma.user.findUnique({where: {email}});
     if (!user) {
         throw new Error('Invalid email');

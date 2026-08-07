@@ -4,7 +4,6 @@ generator client {
 
 datasource db {
   provider = "postgresql"
-  url      = env("DATABASE_URL")
 }
 
 model User {
@@ -16,20 +15,46 @@ model User {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  accounts Account[]
+  accounts   Account[]
+  interviews Interview[]
 }
 
 model Account {
-  id        String   @id @default(uuid())
-  userId    String
-  provider  Provider
+  id                String   @id @default(uuid())
+  userId            String
+  provider          Provider
   providerAccountId String
-  createdAt DateTime  @default(now())
-  updatedAt DateTime  @updatedAt
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
 
   user User @relation(fields: [userId], references:[id], onDelete: Cascade)
 
   @@unique([provider, providerAccountId])
+}
+
+model Interview {
+  id          String          @id @default(uuid())
+  userId      String
+  topic       String
+  difficulty  String          @default("MEDIUM")
+  status      InterviewStatus @default(ONGOING)
+  finalReport Json?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  user     User               @relation(fields: [userId], references: [id], onDelete: Cascade)
+  messages InterviewMessage[]
+}
+
+model InterviewMessage {
+  id           String      @id @default(uuid())
+  interviewId  String
+  role         MessageRole
+  text         String      @db.Text
+  codeSnapshot String?     @db.Text
+  createdAt    DateTime    @default(now())
+
+  interview Interview @relation(fields: [interviewId], references: [id], onDelete: Cascade)
 }
 
 enum Provider {
@@ -42,4 +67,15 @@ enum Provider {
 enum Role {
   CANDIDATE
   ADMIN
+}
+
+enum InterviewStatus {
+  ONGOING
+  COMPLETED
+  ABANDONED
+}
+
+enum MessageRole {
+  AI
+  CANDIDATE
 }

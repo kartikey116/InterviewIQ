@@ -1,5 +1,4 @@
-import dotenv from 'dotenv';
-dotenv.config();
+import 'dotenv/config';
 import swaggerUi from 'swagger-ui-express';
 import express from 'express';
 import yaml from 'yamljs';
