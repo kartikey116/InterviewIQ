@@ -5,12 +5,17 @@ import { Eye, EyeOff } from 'lucide-react';
 import api from '../api';
 import './ProctoringWrapper.css';
 
-export default function ProctoringWrapper({ interviewId, children, onReady }) {
+export default function ProctoringWrapper({ interviewId, children, onReady, ended = false }) {
   const [hasScreenShare, setHasScreenShare] = useState(false);
   const [terminated, setTerminated] = useState(false);
   const [warnings, setWarnings] = useState([]);
   const [modelsLoaded, setModelsLoaded] = useState(false);
   const [isPipHidden, setIsPipHidden] = useState(false);
+
+  // Setup screen states
+  const [faceVerified, setFaceVerified] = useState(false);
+  const [setupMsg, setSetupMsg] = useState('Waiting for camera permission...');
+  const [shareError, setShareError] = useState('');
 
   const videoRef = useRef(null);
   const screenStreamRef = useRef(null);
@@ -19,9 +24,14 @@ export default function ProctoringWrapper({ interviewId, children, onReady }) {
   const faceMultiples = useRef(0);
   const navigate = useNavigate();
 
+  // Read by long-lived media callbacks (the screen-share track's onended in
+  // particular), which would otherwise close over a stale `ended`.
+  const endedRef = useRef(ended);
+  useEffect(() => { endedRef.current = ended; }, [ended]);
+
   // 1. Report Violation
   const reportViolation = useCallback(async (type, description) => {
-    if (terminated) return;
+    if (terminated || endedRef.current) return;
     try {
       const res = await api.post(`/interviews/${interviewId}/proctoring`, { type, description });
       if (res.data.terminated) {
@@ -54,29 +64,64 @@ export default function ProctoringWrapper({ interviewId, children, onReady }) {
     loadModels();
   }, []);
 
-  // 3. Setup Screen Share & Camera
+  // 3. Request webcam immediately on the setup screen
+  useEffect(() => {
+    if (modelsLoaded && !hasScreenShare && !camStreamRef.current) {
+      navigator.mediaDevices.getUserMedia({ video: true })
+        .then(stream => {
+          camStreamRef.current = stream;
+          if (videoRef.current) videoRef.current.srcObject = stream;
+          setSetupMsg('Analysing video feed...');
+        })
+        .catch(() => {
+          setSetupMsg('Camera access denied. Please enable it in browser settings.');
+        });
+    }
+  }, [modelsLoaded, hasScreenShare]);
+
+  // 4. Setup Screen Share & Start Proctoring
   const startProctoring = async () => {
+    if (!faceVerified) return;
+    setShareError('');
     try {
-      // Request screen share (MANDATORY)
-      const screenStream = await navigator.mediaDevices.getDisplayMedia({ video: true });
+      // Request screen share (MANDATORY). displaySurface:'monitor' only biases
+      // the picker toward the Entire Screen tab — the browser still lets the
+      // candidate pick a window or tab, so the real check is on the track below.
+      const screenStream = await navigator.mediaDevices.getDisplayMedia({
+        video: { displaySurface: 'monitor' },
+        audio: false,
+        // Chrome-only hints: no "share this tab instead" switcher mid-interview,
+        // and keep our own tab out of the picker.
+        surfaceSwitching: 'exclude',
+        selfBrowserSurface: 'exclude',
+        monitorTypeSurfaces: 'include',
+      });
+
+      const [videoTrack] = screenStream.getVideoTracks();
+      const surface = videoTrack?.getSettings?.().displaySurface;
+
+      // A window or tab share leaves everything outside it unmonitored, which
+      // defeats the point. Reject it and make them pick Entire Screen.
+      if (surface && surface !== 'monitor') {
+        screenStream.getTracks().forEach(t => t.stop());
+        setShareError(
+          surface === 'browser'
+            ? 'You shared a single browser tab. Share your ENTIRE SCREEN to continue — choose the "Entire Screen" tab in the picker.'
+            : 'You shared a single window. Share your ENTIRE SCREEN to continue — choose the "Entire Screen" tab in the picker.'
+        );
+        return;
+      }
+
       screenStreamRef.current = screenStream;
-      
-      screenStream.getVideoTracks()[0].onended = () => {
+
+      videoTrack.onended = () => {
+        // Our own teardown stops this track on the way to the report page.
+        // Reacting to it would flag a violation the candidate never committed
+        // and drop them back onto the security setup screen.
+        if (endedRef.current) return;
         reportViolation('SCREEN_SHARE_STOPPED', 'Screen sharing was stopped');
         setHasScreenShare(false);
       };
-
-      // Request webcam for face tracking
-      try {
-        const camStream = await navigator.mediaDevices.getUserMedia({ video: true });
-        camStreamRef.current = camStream;
-        if (videoRef.current) {
-          videoRef.current.srcObject = camStream;
-        }
-      } catch {
-        reportViolation('CAMERA_DISABLED', 'Camera access was denied or failed');
-        alert("Please enable your camera for AI proctoring.");
-      }
 
       // Force fullscreen
       try {
@@ -87,58 +132,78 @@ export default function ProctoringWrapper({ interviewId, children, onReady }) {
 
       setHasScreenShare(true);
       if (onReady) onReady();
-    } catch {
-      alert("You must allow screen sharing to begin the interview.");
+    } catch (err) {
+      // Cancelling the picker is a normal "not yet", not an error to shout about.
+      setShareError(
+        err?.name === 'NotAllowedError'
+          ? 'Screen sharing was declined. You must share your entire screen to begin the interview.'
+          : 'Could not start screen sharing. Please try again.'
+      );
     }
   };
 
-  // 4. Attach camera stream to new video element when hasScreenShare becomes true
+  // Re-attach camera stream to new video element when switching to PIP mode
   useEffect(() => {
     if (hasScreenShare && videoRef.current && camStreamRef.current) {
       videoRef.current.srcObject = camStreamRef.current;
     }
   }, [hasScreenShare]);
 
-  // 5. Face Detection Loop
+  // 5. Face Detection Loop (Runs on both setup and active interview)
   useEffect(() => {
-    if (!modelsLoaded || !hasScreenShare || terminated) return;
+    if (!modelsLoaded || terminated || ended) return;
     
+    // Check faster (1s) during setup, slower (5s) during interview
+    const checkIntervalMs = hasScreenShare ? 5000 : 1000;
+
     const interval = setInterval(async () => {
       if (videoRef.current && videoRef.current.readyState === 4) {
-        // Lower threshold to 0.3 (default 0.5) to be more lenient with lighting/angles
-        const options = new faceapi.TinyFaceDetectorOptions({ scoreThreshold: 0.3 });
+        const options = new faceapi.TinyFaceDetectorOptions({ inputSize: 224, scoreThreshold: 0.15 });
         const detections = await faceapi.detectAllFaces(videoRef.current, options);
         
         if (detections.length === 0) {
-          faceMisses.current += 1;
-          faceMultiples.current = 0;
-          // Only report if face is missing for 3 consecutive checks (15 seconds)
-          if (faceMisses.current >= 3) {
-            reportViolation('NO_FACE_DETECTED', 'No face was detected in the camera for a prolonged period');
-            faceMisses.current = 0; // Reset after reporting
+          if (!hasScreenShare) {
+            setFaceVerified(false);
+            setSetupMsg('No face detected. Please face the camera directly.');
+          } else {
+            faceMisses.current += 1;
+            faceMultiples.current = 0;
+            if (faceMisses.current >= 3) {
+              reportViolation('NO_FACE_DETECTED', 'No face was detected in the camera for a prolonged period');
+              faceMisses.current = 0;
+            }
           }
         } else if (detections.length > 1) {
-          faceMultiples.current += 1;
-          faceMisses.current = 0;
-          // Report if multiple faces detected 2 times consecutively
-          if (faceMultiples.current >= 2) {
-            reportViolation('MULTIPLE_FACES_DETECTED', 'Multiple faces detected in the camera');
-            faceMultiples.current = 0; // Reset
+          if (!hasScreenShare) {
+            setFaceVerified(false);
+            setSetupMsg('Multiple faces detected. Ensure you are alone.');
+          } else {
+            faceMultiples.current += 1;
+            faceMisses.current = 0;
+            if (faceMultiples.current >= 2) {
+              reportViolation('MULTIPLE_FACES_DETECTED', 'Multiple faces detected in the camera');
+              faceMultiples.current = 0;
+            }
           }
         } else {
-          // Exactly 1 face detected, reset both counters
-          faceMisses.current = 0;
-          faceMultiples.current = 0;
+          // Exactly 1 face
+          if (!hasScreenShare) {
+            setFaceVerified(true);
+            setSetupMsg('Face Detected ✅');
+          } else {
+            faceMisses.current = 0;
+            faceMultiples.current = 0;
+          }
         }
       }
-    }, 5000); // Check every 5 seconds
+    }, checkIntervalMs);
 
     return () => clearInterval(interval);
-  }, [modelsLoaded, hasScreenShare, terminated, reportViolation]);
+  }, [modelsLoaded, hasScreenShare, terminated, ended, reportViolation]);
 
   // 5. Global Event Listeners (Tab Switch, Fullscreen, Copy/Paste)
   useEffect(() => {
-    if (!hasScreenShare || terminated) return;
+    if (!hasScreenShare || terminated || ended) return;
 
     const handleVisibilityChange = () => {
       if (document.hidden) {
@@ -168,9 +233,9 @@ export default function ProctoringWrapper({ interviewId, children, onReady }) {
       document.removeEventListener('copy', handleCopyPaste);
       document.removeEventListener('paste', handleCopyPaste);
     };
-  }, [hasScreenShare, terminated, reportViolation]);
+  }, [hasScreenShare, terminated, ended, reportViolation]);
 
-  // 6. Exit fullscreen and stop media on unmount or termination
+  // 6. Exit fullscreen and stop media on unmount, termination, or end
   useEffect(() => {
     const cleanupMedia = () => {
       if (document.fullscreenElement) {
@@ -187,13 +252,13 @@ export default function ProctoringWrapper({ interviewId, children, onReady }) {
       }
     };
 
-    if (terminated) {
+    if (terminated || ended) {
       cleanupMedia();
     }
     return cleanupMedia;
-  }, [terminated]);
+  }, [terminated, ended]);
 
-  if (terminated) {
+  if (terminated && !ended) {
     return (
       <div className="proctoring-terminated">
         <h1> Interview Terminated</h1>
@@ -203,25 +268,43 @@ export default function ProctoringWrapper({ interviewId, children, onReady }) {
     );
   }
 
-  if (!hasScreenShare) {
+  // Once the interview is over there is nothing left to proctor. Keep rendering
+  // the arena (its completion banner and report link live there) instead of
+  // demanding screen share again while we navigate to the report.
+  if (!hasScreenShare && !ended) {
     return (
       <div className="proctoring-setup">
         <div className="proctoring-setup-card">
           <h2>Security Setup Required</h2>
           <p>This interview is strictly proctored.</p>
           <ul className="proctoring-rules">
+            <li>You must share your <strong>entire screen</strong> — a single window or tab will be rejected.</li>
             <li>Your screen must be shared at all times.</li>
             <li>You must remain in fullscreen mode.</li>
             <li>Switching tabs or windows is forbidden.</li>
-            <li>Copying and pasting is disabled.</li>
             <li>Your camera is monitored by AI to ensure you are alone.</li>
           </ul>
+
+          <div className="proctoring-setup-camera-box">
+            <video ref={videoRef} autoPlay muted playsInline className="proctoring-setup-video" />
+            <div className={`proctoring-setup-status ${faceVerified ? 'success' : 'error'}`}>
+              {setupMsg}
+            </div>
+          </div>
+
+          {shareError && (
+            <div className="proctoring-share-error" role="alert">{shareError}</div>
+          )}
+
           <p className="proctoring-warning-text">You will be terminated after 3 violations.</p>
-          <button className="btn-primary start-proctoring-btn" onClick={startProctoring} disabled={!modelsLoaded}>
-            {modelsLoaded ? 'Start Screen Share & Begin' : 'Loading AI Models...'}
+          <button
+            className="btn-primary start-proctoring-btn"
+            onClick={startProctoring}
+            disabled={!modelsLoaded || !faceVerified}
+          >
+            {!modelsLoaded ? 'Loading AI Models...' : shareError ? 'Try Again — Share Entire Screen' : 'Start Screen Share & Begin'}
           </button>
         </div>
-        <video ref={videoRef} autoPlay muted playsInline style={{ display: 'none' }} />
       </div>
     );
   }

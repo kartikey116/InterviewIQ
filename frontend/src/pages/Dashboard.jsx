@@ -6,7 +6,7 @@ import Navbar from '../components/Navbar';
 import { Plus, Mic, Clock, CheckCircle2, XCircle, ChevronRight, BarChart3 } from 'lucide-react';
 import './Dashboard.css';
 
-const TOPICS = ['Data Structures & Algorithms', 'System Design', 'React & Frontend', 'Node.js & Backend', 'SQL & Databases', 'Behavioural', 'Dynamic Programming', 'Object-Oriented Design'];
+const TOPICS = ['Data Structures & Algorithms', 'System Design', 'React & Frontend', 'Node.js & Backend', 'SQL & Databases', 'Flutter & Dart', 'Behavioural', 'Dynamic Programming', 'Object-Oriented Design'];
 const DIFFICULTIES = ['EASY', 'MEDIUM', 'HARD'];
 
 function StatusBadge({ status }) {

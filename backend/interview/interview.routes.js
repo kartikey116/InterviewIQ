@@ -4,6 +4,7 @@ import authMiddleware from '../middleware/auth.middleware.js';
 import {
   startInterviewController,
   replyController,
+  replyTextController,
   finishInterviewController,
   abandonInterviewController,
   getInterviewController,
@@ -32,8 +33,11 @@ router.post('/start', startInterviewController);
 // GET /api/interviews/:id — fetch interview + messages
 router.get('/:id', getInterviewController);
 
-// POST /api/interviews/:id/reply — submit audio + code, get the AI response
+// POST /api/interviews/:id/reply — submit audio + code, get the AI response (Firefox/Safari fallback)
 router.post('/:id/reply', upload.single('audio'), replyController);
+
+// POST /api/interviews/:id/reply-text — submit pre-transcribed text (Web Speech API fast path)
+router.post('/:id/reply-text', replyTextController);
 
 // POST /api/interviews/:id/finish — end the session and generate the report
 router.post('/:id/finish', finishInterviewController);

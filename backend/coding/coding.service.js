@@ -1,7 +1,7 @@
 import { prisma } from '../config/prisma.js';
 import * as aiService from '../ai/ai.service.js';
 
-const MODEL_REASONING = process.env.GEMINI_MODEL_REASONING || 'gemini-3.1-pro-preview';
+const MODEL_REASONING = process.env.GEMINI_MODEL_REASONING || 'gemini-2.5-pro';
 
 /** Verify the caller owns the interview a coding action is being attached to. */
 async function assertOwnsInterview(interviewId, userId) {
@@ -210,6 +210,7 @@ async function withModel(buildRequest, label) {
 const STARTER_FALLBACK = {
   JavaScript: 'function solution(input) {\n  // Write your solution here\n}\n',
   Python:     'def solution(input):\n    # Write your solution here\n    pass\n',
+  Dart:       'dynamic solution(dynamic input) {\n  // Write your solution here\n}\n',
 };
 
 /** Guarantee every field the UI renders is present and the right type. */

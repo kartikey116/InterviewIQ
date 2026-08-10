@@ -29,7 +29,9 @@ async function requireOwnedInterview(interviewId, userId, include = undefined) {
  */
 export async function startInterview({ userId, topic, difficulty = 'MEDIUM' }) {
   const openingQuestion = await getOpeningQuestion(topic, difficulty);
-  const speech = await aiService.generateSpeech(openingQuestion);
+  
+  // We no longer generate speech on the server; the browser handles it.
+  const speech = null;
 
   const interview = await prisma.interview.create({
     data: {
@@ -45,9 +47,14 @@ export async function startInterview({ userId, topic, difficulty = 'MEDIUM' }) {
 }
 
 /**
- * Process a candidate reply (audio recording + optional code snapshot).
+ * Fast path: process a candidate reply when the transcript is already available
+ * from the browser's Web Speech API. Skips the transcribeAudio() call entirely.
+ * @param {{ interviewId, userId, transcript, codeSnapshot }} params
  */
-export async function replyToInterview({ interviewId, userId, audioBuffer, audioMimeType, codeSnapshot }) {
+export async function replyToInterviewText({ interviewId, userId, transcript, codeSnapshot }) {
+  const label = `reply-text[${interviewId}]`;
+  console.time(`${label} total`);
+
   const interview = await requireOwnedInterview(interviewId, userId, {
     messages: { orderBy: { createdAt: 'asc' } },
   });
@@ -58,8 +65,72 @@ export async function replyToInterview({ interviewId, userId, audioBuffer, audio
     throw err;
   }
 
-  // 1. Transcribe candidate audio
-  const transcript = await aiService.transcribeAudio(audioBuffer, audioMimeType);
+  // 1. Persist the candidate's turn
+  await prisma.interviewMessage.create({
+    data: {
+      interviewId,
+      role: 'CANDIDATE',
+      text: transcript || '(no audible answer)',
+      codeSnapshot: codeSnapshot || null,
+    },
+  });
+
+  // 2. Build history for the model
+  const history = interview.messages.map(msg => ({
+    role: msg.role === 'AI' ? 'assistant' : 'user',
+    content: msg.text + (msg.codeSnapshot ? `\n[Code]:\n${msg.codeSnapshot}` : ''),
+  }));
+
+  // 3. Ask the interviewer what to do next
+  console.time(`${label} conductInterview`);
+  const { action, text } = await aiService.conductInterview({
+    history,
+    latestTranscript: transcript,
+    codeSnapshot,
+    topic: interview.topic,
+    difficulty: interview.difficulty,
+  });
+  console.timeEnd(`${label} conductInterview`);
+
+  if (action === 'end') {
+    console.timeEnd(`${label} total`);
+    const report = await finalise(interviewId, interview.topic);
+    return { action: 'end', transcript, report };
+  }
+
+  // 4. Persist AI message (No longer generating TTS here to save 16s)
+  console.time(`${label} persist`);
+  await prisma.interviewMessage.create({ data: { interviewId, role: 'AI', text } });
+  console.timeEnd(`${label} persist`);
+  const speech = null;
+
+  console.timeEnd(`${label} total`);
+  return { action: 'continue', transcript, aiText: text, ...audioFields(speech) };
+}
+
+/**
+ * Process a candidate reply (audio recording + optional code snapshot).
+ * Legacy path — used when Web Speech API is unavailable (Firefox/Safari).
+ */
+export async function replyToInterview({ interviewId, userId, audioBuffer, audioMimeType, codeSnapshot }) {
+  const label = `reply[${interviewId}]`;
+  console.time(`${label} total`);
+
+  // 1. Fetch interview + transcribe audio IN PARALLEL (they don't depend on each other)
+  console.time(`${label} fetch+transcribe`);
+  const [interview, transcript] = await Promise.all([
+    requireOwnedInterview(interviewId, userId, {
+      messages: { orderBy: { createdAt: 'asc' } },
+    }),
+    aiService.transcribeAudio(audioBuffer, audioMimeType),
+  ]);
+  console.timeEnd(`${label} fetch+transcribe`);
+
+  if (interview.status !== 'ONGOING') {
+    const err = new Error('This interview is already completed');
+    err.status = 409;
+    throw err;
+  }
 
   // 2. Persist the candidate's turn
   await prisma.interviewMessage.create({
@@ -71,13 +142,14 @@ export async function replyToInterview({ interviewId, userId, audioBuffer, audio
     },
   });
 
-  // 3. Replay history for the model (messages loaded before this turn was added)
+  // 3. Replay history for the model
   const history = interview.messages.map(msg => ({
     role: msg.role === 'AI' ? 'assistant' : 'user',
     content: msg.text + (msg.codeSnapshot ? `\n[Code]:\n${msg.codeSnapshot}` : ''),
   }));
 
   // 4. Ask the interviewer what to do next
+  console.time(`${label} conductInterview`);
   const { action, text } = await aiService.conductInterview({
     history,
     latestTranscript: transcript,
@@ -85,16 +157,21 @@ export async function replyToInterview({ interviewId, userId, audioBuffer, audio
     topic: interview.topic,
     difficulty: interview.difficulty,
   });
+  console.timeEnd(`${label} conductInterview`);
 
   if (action === 'end') {
+    console.timeEnd(`${label} total`);
     const report = await finalise(interviewId, interview.topic);
     return { action: 'end', transcript, report };
   }
 
-  // 5. Persist and voice the follow-up
+  // 5. Persist AI message (No longer generating TTS here to save 16s)
+  console.time(`${label} persist`);
   await prisma.interviewMessage.create({ data: { interviewId, role: 'AI', text } });
-  const speech = await aiService.generateSpeech(text);
+  console.timeEnd(`${label} persist`);
+  const speech = null;
 
+  console.timeEnd(`${label} total`);
   return { action: 'continue', transcript, aiText: text, ...audioFields(speech) };
 }
 

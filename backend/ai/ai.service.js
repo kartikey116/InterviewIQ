@@ -1,10 +1,10 @@
 import { GoogleGenAI } from '@google/genai';
 
 // Models are env-overridable so the platform can be re-pointed without a code change.
-const MODEL_REASONING  = process.env.GEMINI_MODEL_REASONING  || 'gemini-3.1-pro-preview';
+const MODEL_REASONING = process.env.GEMINI_MODEL_REASONING || 'gemini-3.1-flash-lite';
 const MODEL_TRANSCRIBE = process.env.GEMINI_MODEL_TRANSCRIBE || 'gemini-3.1-flash-lite';
-const MODEL_TTS        = process.env.GEMINI_MODEL_TTS        || 'gemini-3.1-flash-tts-preview';
-const TTS_VOICE        = process.env.GEMINI_TTS_VOICE        || 'Aoede';
+const MODEL_TTS = process.env.GEMINI_MODEL_TTS || 'gemini-3.1-flash-tts-preview';
+const TTS_VOICE = process.env.GEMINI_TTS_VOICE || 'Aoede';
 
 // Lazily constructed: module evaluation order must not depend on .env being
 // parsed before this file is imported.
@@ -94,7 +94,7 @@ async function withRetry(fn, { attempts = 3, label = 'AI request' } = {}) {
       const msg = String(err?.message || '');
       const retryable = /429|5\d\d|overload|unavailable|deadline|timeout|ECONNRESET|ETIMEDOUT|fetch failed/i.test(msg);
       if (!retryable || i === attempts - 1) break;
-      await new Promise(r => setTimeout(r, 600 * 2 ** i));
+      await new Promise(r => setTimeout(r, 300 * 2 ** i));
     }
   }
   throw new Error(`${label} failed: ${lastErr?.message || 'unknown error'}`);

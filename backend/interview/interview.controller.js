@@ -45,6 +45,28 @@ export const replyController = async (req, res) => {
   }
 };
 
+/**
+ * Fast path: candidate transcript was produced by the browser's Web Speech API.
+ * No audio upload — just JSON { transcript, code }.
+ */
+export const replyTextController = async (req, res) => {
+  try {
+    const transcript = typeof req.body.transcript === 'string' ? req.body.transcript.trim() : '';
+    if (!transcript) return res.status(400).json({ error: 'transcript is required' });
+
+    const result = await service.replyToInterviewText({
+      interviewId: req.params.id,
+      userId: req.user.userId,
+      transcript,
+      codeSnapshot: req.body.code || null,
+    });
+
+    res.json(result);
+  } catch (error) {
+    fail(res, error, 'replyText');
+  }
+};
+
 export const finishInterviewController = async (req, res) => {
   try {
     const interview = await service.finishInterview(req.params.id, req.user.userId);

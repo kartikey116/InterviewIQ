@@ -221,7 +221,7 @@ async function main() {
   const r = report.data?.finalReport;
   check('report shape matches the UI contract',
     !!r && typeof r.overallScore === 'number' && !!r.recommendation && Array.isArray(r.strengths)
-      && !!r.codeQuality?.score && !!r.communicationQuality?.score && !!r.problemSolving?.score && !!r.summary,
+    && !!r.codeQuality?.score && !!r.communicationQuality?.score && !!r.problemSolving?.score && !!r.summary,
     r ? `score=${r.overallScore}, rec=${r.recommendation}` : 'missing finalReport');
   check('transcript included', Array.isArray(report.data?.transcript) && report.data.transcript.length > 0,
     `${report.data?.transcript?.length} messages`);

@@ -41,6 +41,19 @@
   margin-bottom: 2rem;
 }
 
+/* Shown when the candidate shares a window/tab instead of the entire screen. */
+.proctoring-share-error {
+  background: rgba(239, 68, 68, 0.12);
+  border: 1px solid rgba(239, 68, 68, 0.45);
+  border-radius: 8px;
+  padding: 0.85rem 1rem;
+  margin-bottom: 1.25rem;
+  color: #fca5a5;
+  font-size: 0.9rem;
+  line-height: 1.5;
+  text-align: left;
+}
+
 .start-proctoring-btn {
   width: 100%;
   padding: 1rem;
@@ -73,7 +86,8 @@
 }
 
 .proctoring-pip.hidden {
-  display: none;
+  opacity: 0;
+  pointer-events: none;
 }
 
 .proctoring-webcam {
@@ -162,4 +176,41 @@
 @keyframes slideDown {
   from { transform: translateY(-20px); opacity: 0; }
   to { transform: translateY(0); opacity: 1; }
+}
+
+.proctoring-setup-camera-box {
+  margin: 1.5rem 0;
+  background: #0f172a;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid #334155;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+}
+
+.proctoring-setup-video {
+  width: 100%;
+  max-width: 320px;
+  height: auto;
+  transform: scaleX(-1); /* mirror */
+  background: #000;
+}
+
+.proctoring-setup-status {
+  width: 100%;
+  padding: 0.75rem;
+  font-weight: 600;
+  font-size: 0.9rem;
+  text-align: center;
+}
+
+.proctoring-setup-status.success {
+  background: rgba(74, 222, 128, 0.1);
+  color: #4ade80;
+}
+
+.proctoring-setup-status.error {
+  background: rgba(248, 113, 113, 0.1);
+  color: #f87171;
 }
