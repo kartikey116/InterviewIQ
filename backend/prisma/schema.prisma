@@ -17,6 +17,7 @@ model User {
 
   accounts   Account[]
   interviews Interview[]
+  scheduledInterviews ScheduledInterview[]
 }
 
 model Account {
@@ -102,4 +103,35 @@ enum ViolationType {
   MULTIPLE_FACES_DETECTED
   NO_FACE_DETECTED
   COPY_PASTE_ATTEMPT
+}
+
+model ScheduledInterview {
+  id                String          @id @default(uuid())
+  userId            String
+  resumeText        String          @db.Text
+  resumeFileName    String
+  resumeFileSize    Int
+  yearsOfExperience Int
+  targetDesignation String
+  candidateProfile  Json?
+  questionBank      Json?
+  scheduledAt       DateTime
+  durationMinutes   Int
+  status            ScheduledStatus @default(PENDING)
+  linkedInterviewId String?
+  createdAt         DateTime        @default(now())
+  updatedAt         DateTime        @updatedAt
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([status, scheduledAt])
+}
+
+enum ScheduledStatus {
+  PENDING
+  READY
+  ACTIVE
+  COMPLETED
+  CANCELLED
 }

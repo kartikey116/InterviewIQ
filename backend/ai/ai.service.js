@@ -268,3 +268,191 @@ function normaliseReport(r = {}) {
 }
 
 export { parseLooseJson };
+
+// ─── Scheduled / Resume-Based Interview Helpers ─────────────────────────────
+
+/**
+ * Extract plain text from a resume file (PDF, DOCX, image) using Gemini.
+ * The file buffer is passed as inline base64 — no extra npm packages needed.
+ * @param {Buffer} fileBuffer
+ * @param {string} mimeType  e.g. 'application/pdf' | 'application/vnd.openxmlformats-officedocument.wordprocessingml.document'
+ * @returns {Promise<string>} extracted plain text
+ */
+export async function extractResumeText(fileBuffer, mimeType) {
+  if (!fileBuffer?.length) throw new Error('Empty resume file');
+
+  const response = await withRetry(() => client().models.generateContent({
+    model: MODEL_TRANSCRIBE,
+    contents: [{
+      role: 'user',
+      parts: [
+        { inlineData: { data: fileBuffer.toString('base64'), mimeType } },
+        { text: 'Extract ALL text from this resume document exactly as written. Return only the raw text content with no commentary, no markdown formatting, and no added structure. Preserve the original order of sections.' },
+      ],
+    }],
+  }), { label: 'Resume text extraction' });
+
+  return (response.text || '').trim();
+}
+
+/**
+ * Parse extracted resume text into a structured candidate profile.
+ * Also identifies skill gaps relative to the target designation.
+ * @param {string} resumeText
+ * @param {number} yearsOfExperience
+ * @param {string} targetDesignation  e.g. "Senior Frontend Engineer"
+ * @returns {Promise<object>} candidateProfile
+ */
+export async function parseResume(resumeText, yearsOfExperience, targetDesignation) {
+  const response = await withRetry(() => client().models.generateContent({
+    model: MODEL_REASONING,
+    contents: `Resume text:\n${resumeText}\n\nYears of experience stated by candidate: ${yearsOfExperience}\nTarget designation they are interviewing for: ${targetDesignation}`,
+    config: {
+      systemInstruction: `You are an expert technical recruiter. Analyze this resume and return a structured JSON profile. Return ONLY valid JSON, no extra text.
+
+Return this exact structure:
+{
+  "name": <string or null>,
+  "currentRole": <string or null>,
+  "experienceLevel": "Junior" | "Mid" | "Senior" | "Lead" | "Principal" | "Manager",
+  "yearsOfExperience": <number>,
+  "skills": [<string>, ...],
+  "techStack": [<string>, ...],
+  "projects": [{ "name": <string>, "description": <string>, "tech": [<string>] }, ...],
+  "keyTopics": [<string>, ...],
+  "companies": [<string>, ...],
+  "education": <string or null>,
+  "gapAreas": [<string>, ...]
+}
+
+For "gapAreas": List 3-5 skills or knowledge areas that are commonly required for the role of "${targetDesignation}" but appear weak, missing, or underdeveloped in this resume. Be specific and actionable.
+For "experienceLevel": Infer from the resume content AND the stated years of experience.`,
+      responseMimeType: 'application/json',
+    },
+  }), { label: 'Resume parsing' });
+
+  const profile = parseLooseJson(response.text || '');
+
+  // Sanitise
+  return {
+    name: profile.name || null,
+    currentRole: profile.currentRole || null,
+    experienceLevel: profile.experienceLevel || 'Mid',
+    yearsOfExperience: Number(profile.yearsOfExperience) || yearsOfExperience,
+    skills: Array.isArray(profile.skills) ? profile.skills : [],
+    techStack: Array.isArray(profile.techStack) ? profile.techStack : [],
+    projects: Array.isArray(profile.projects) ? profile.projects : [],
+    keyTopics: Array.isArray(profile.keyTopics) ? profile.keyTopics : [],
+    companies: Array.isArray(profile.companies) ? profile.companies : [],
+    education: profile.education || null,
+    gapAreas: Array.isArray(profile.gapAreas) ? profile.gapAreas : [],
+  };
+}
+
+/**
+ * Generate a personalised question bank for the scheduled interview.
+ * Questions are grounded in the resume and cross-referenced with the target role.
+ * @param {object} candidateProfile
+ * @param {string} targetDesignation
+ * @returns {Promise<Array>} array of 20 question objects
+ */
+export async function generateQuestionBank(candidateProfile, targetDesignation) {
+  const profileSummary = JSON.stringify(candidateProfile, null, 2);
+
+  const response = await withRetry(() => client().models.generateContent({
+    model: MODEL_REASONING,
+    contents: `Candidate profile:\n${profileSummary}\n\nTarget role: ${targetDesignation}`,
+    config: {
+      systemInstruction: `You are a world-class technical interviewer preparing a personalised question bank. Generate exactly 20 interview questions. Return ONLY valid JSON — an array of question objects.
+
+Each question object:
+{
+  "id": <number 1-20>,
+  "category": "technical" | "project" | "behavioral" | "gap",
+  "topic": <specific topic string>,
+  "question": <the actual interview question — reference the candidate's real experience where relevant>,
+  "followUps": [<string>, <string>],
+  "difficulty": "EASY" | "MEDIUM" | "HARD",
+  "resumeContext": <one sentence explaining why this question is relevant to this candidate>
+}
+
+Distribution: 8 technical questions (from their skills/tech stack), 5 project questions (referencing their actual projects), 4 behavioral questions (appropriate for their seniority level and target role), 3 gap questions (probing the gapAreas — ask these diplomatically, e.g. "This role often requires X — what's your exposure to it?").
+
+Make questions feel like a real human interviewer who has read this person's resume carefully. Reference real project names, companies, and technologies from the profile wherever possible.`,
+      responseMimeType: 'application/json',
+    },
+  }), { label: 'Question bank generation' });
+
+  const questions = parseLooseJson(response.text || '');
+  return Array.isArray(questions) ? questions : [];
+}
+
+/**
+ * Core interview engine for resume-based scheduled interviews.
+ * Same interface as conductInterview() but uses a personalized system prompt.
+ * @returns {Promise<{ action: 'continue'|'end', text: string|null }>}
+ */
+export async function conductResumeInterview({
+  history = [],
+  latestTranscript,
+  codeSnapshot,
+  candidateProfile,
+  questionBank,
+  targetDesignation,
+}) {
+  const spoken = latestTranscript?.trim()
+    ? latestTranscript
+    : '(The candidate did not say anything intelligible. Gently ask them to repeat their answer.)';
+
+  const userContent = codeSnapshot
+    ? `[Candidate's spoken answer]: ${spoken}\n\n[Current code in editor]:\n\`\`\`\n${codeSnapshot}\n\`\`\``
+    : spoken;
+
+  const profileSnippet = [
+    `Name: ${candidateProfile.name || 'Unknown'}`,
+    `Experience: ${candidateProfile.yearsOfExperience} years (${candidateProfile.experienceLevel})`,
+    `Skills: ${candidateProfile.skills.slice(0, 10).join(', ')}`,
+    `Projects: ${candidateProfile.projects.map(p => p.name).join(', ')}`,
+    `Gap areas for this role: ${candidateProfile.gapAreas.join(', ')}`,
+  ].join('\n');
+
+  const questionBankSnippet = questionBank.slice(0, 20).map(q =>
+    `[Q${q.id}] (${q.category}/${q.difficulty}) ${q.question}`
+  ).join('\n');
+
+  const systemPrompt = `You are a world-class senior interviewer conducting a real technical interview for the role of "${targetDesignation}".
+
+CANDIDATE PROFILE (from their uploaded resume):
+${profileSnippet}
+
+PRE-PREPARED QUESTION BANK (use these as your guide — adapt naturally, don't read them verbatim):
+${questionBankSnippet}
+
+RULES:
+- You have already read this candidate's resume thoroughly. Reference their real experience, projects, and skills naturally.
+- Ask ONE question or follow-up at a time. Never dump multiple questions at once.
+- Mix question types: technical depth, project deep-dives, and gap probing (do so diplomatically).
+- If the candidate struggles, give a subtle hint; if they excel, go deeper.
+- After 5 or more substantive exchanges, end the interview.
+- Keep responses concise (2-4 sentences). This is a voice conversation — write naturally spoken words.
+- Never use markdown, bullet points, code blocks, or emoji.
+- When the interview should end, reply with EXACTLY: {"action":"end"}
+- Otherwise reply with ONLY your next spoken question/response as plain text.`;
+
+  const formatted = history.map(h => ({
+    role: h.role === 'assistant' || h.role === 'model' ? 'model' : 'user',
+    parts: [{ text: h.content }],
+  }));
+  while (formatted.length && formatted[0].role === 'model') formatted.shift();
+
+  const response = await withRetry(() => client().models.generateContent({
+    model: MODEL_REASONING,
+    contents: [...formatted, { role: 'user', parts: [{ text: userContent }] }],
+    config: { systemInstruction: systemPrompt },
+  }), { label: 'Resume interview response' });
+
+  const raw = stripFences(response.text || '');
+  if (/\"action\"\s*:\s*\"end\"/.test(raw)) return { action: 'end', text: null };
+  if (!raw) return { action: 'continue', text: 'Sorry, could you repeat that?' };
+  return { action: 'continue', text: raw };
+}

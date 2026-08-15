@@ -2,7 +2,7 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { useParams, useNavigate, useLocation } from 'react-router-dom';
 import Editor from '@monaco-editor/react';
 import api, { errorMessage } from '../api';
-import { Mic, MicOff, Square, ChevronLeft, Volume2, Code2, Play, HelpCircle } from 'lucide-react';
+import { Mic, MicOff, Square, ChevronLeft, Volume2, Code2, Play, HelpCircle, Clock } from 'lucide-react';
 import ProctoringWrapper from '../components/ProctoringWrapper';
 import './InterviewArena.css';
 
@@ -22,6 +22,10 @@ export default function InterviewArena() {
   const navigate = useNavigate();
   const { state } = useLocation();
   const isMounted = useRef(true);
+
+  // Scheduled interview context (set when joining from Lobby)
+  const durationMinutes = state?.durationMinutes || null;
+  const scheduledInterviewId = state?.scheduledInterviewId || null;
 
   const [interview, setInterview] = useState(null);
   const [messages, setMessages] = useState([]);
@@ -73,8 +77,14 @@ export default function InterviewArena() {
 
   // Live transcript shown while the user is speaking (Web Speech API only)
   const [liveTranscript, setLiveTranscript] = useState('');
-
   const [loadError, setLoadError] = useState('');
+
+  // Duration timer for scheduled interviews
+  const [timeRemaining, setTimeRemaining] = useState(
+    durationMinutes ? durationMinutes * 60 : null
+  );
+  const durationTimerRef = useRef(null);
+
 
   // 'checking' until we know the interview is still ONGOING. Holds back the
   // proctoring prompt so a finished interview never asks for screen share.
@@ -91,6 +101,27 @@ export default function InterviewArena() {
   useEffect(() => { codeRef.current = code; }, [code]);
 
   useEffect(() => { transcriptEndRef.current?.scrollIntoView({ behavior: 'smooth' }); }, [messages]);
+
+  // Duration countdown for scheduled interviews — auto-finish when time hits 0
+  useEffect(() => {
+    if (!durationMinutes || !interview || ended) return;
+
+    durationTimerRef.current = setInterval(() => {
+      setTimeRemaining(prev => {
+        if (prev === null) return null;
+        if (prev <= 1) {
+          clearInterval(durationTimerRef.current);
+          // Auto-finish the interview
+          api.post(`/interviews/${id}/finish`).catch(console.error);
+          return 0;
+        }
+        return prev - 1;
+      });
+    }, 1000);
+
+    return () => clearInterval(durationTimerRef.current);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [interview, durationMinutes, ended]);
 
   // Load the opening turn handed over by the dashboard, or resume from the API.
   /**
@@ -768,6 +799,26 @@ export default function InterviewArena() {
               {interview?.difficulty}
             </span>
           </div>
+
+          {/* Duration Timer — shown only in scheduled interview mode */}
+          {timeRemaining !== null && (
+            <div style={{
+              display: 'flex', alignItems: 'center', gap: 6,
+              padding: '4px 14px',
+              borderRadius: 'var(--radius-sm)',
+              border: `1px solid ${timeRemaining <= 120 ? '#ef4444' : timeRemaining <= 300 ? '#f59e0b' : 'var(--border-accent)'}`,
+              background: timeRemaining <= 120 ? 'rgba(239,68,68,0.1)' : timeRemaining <= 300 ? 'rgba(245,158,11,0.1)' : 'rgba(108,99,255,0.08)',
+              color: timeRemaining <= 120 ? '#ef4444' : timeRemaining <= 300 ? '#f59e0b' : 'var(--accent-secondary)',
+              fontWeight: 700, fontSize: '0.85rem', fontVariantNumeric: 'tabular-nums',
+            }}>
+              <Clock size={14} />
+              {timeRemaining <= 0
+                ? '⏱ TIME UP'
+                : `${String(Math.floor(timeRemaining / 60)).padStart(2, '0')}:${String(timeRemaining % 60).padStart(2, '0')}`
+              }
+            </div>
+          )}
+
           {!ended && (
             <button className="btn btn-danger btn-sm" onClick={() => setShowFinishConfirm(true)} disabled={isProcessing}>
               <Square size={14} /> End Interview

@@ -82,4 +82,56 @@ export function errorMessage(err, fallback = 'Something went wrong. Please try a
   return err?.response?.data?.error || err?.message || fallback;
 }
 
+// ── Scheduled Interview API Helpers ─────────────────────────────────────────
+
+/**
+ * Create a scheduled interview. Accepts FormData (resume file + text fields).
+ * @param {FormData} formData
+ */
+export function scheduleInterview(formData) {
+  return api.post('/scheduled', formData, {
+    headers: { 'Content-Type': 'multipart/form-data' },
+    // AI pipeline (extract + parse + question bank) can take up to 60s
+    timeout: 90_000,
+  });
+}
+
+/** List the current user's scheduled interviews. */
+export const getScheduledInterviews = () => api.get('/scheduled');
+
+/** Get one scheduled interview by id. */
+export const getScheduledInterview = (id) => api.get(`/scheduled/${id}`);
+
+/** Cancel a scheduled interview. */
+export const cancelScheduledInterview = (id) => api.delete(`/scheduled/${id}`);
+
+/**
+ * Activate a scheduled interview (user clicks "Join").
+ * Returns { interview, question, scheduledInterview }.
+ */
+export const activateScheduledInterview = (id) => api.post(`/scheduled/${id}/activate`);
+
+// ── WebSocket Utility ────────────────────────────────────────────────────────
+
+const WS_BASE = (import.meta.env.VITE_API_URL || 'http://localhost:5000/api')
+  .replace(/^http/, 'ws')
+  .replace('/api', '');
+
+/**
+ * Open an authenticated WebSocket connection to the server.
+ * The JWT is passed as a query param since WS handshakes can't carry headers.
+ * @param {{ onMessage, onOpen, onClose }} handlers
+ * @returns {WebSocket}
+ */
+export function createWsConnection({ onMessage, onOpen, onClose } = {}) {
+  const token = localStorage.getItem('token');
+  const ws = new WebSocket(`${WS_BASE}/ws?token=${token}`);
+  if (onOpen)    ws.addEventListener('open',    onOpen);
+  if (onClose)   ws.addEventListener('close',   onClose);
+  if (onMessage) ws.addEventListener('message', (e) => {
+    try { onMessage(JSON.parse(e.data)); } catch { /* ignore non-JSON pings */ }
+  });
+  return ws;
+}
+
 export default api;

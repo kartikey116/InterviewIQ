@@ -229,10 +229,25 @@ export async function getInterview(interviewId, userId) {
 export async function abandonInterview(interviewId, userId) {
   const interview = await requireOwnedInterview(interviewId, userId);
   if (interview.status !== 'ONGOING') return interview;
-  return prisma.interview.update({
+  
+  const updated = await prisma.interview.update({
     where: { id: interviewId },
     data: { status: 'ABANDONED' },
   });
+
+  // Also update any linked scheduled interview
+  const linkedScheduled = await prisma.scheduledInterview.findFirst({
+    where: { linkedInterviewId: interviewId },
+  });
+  
+  if (linkedScheduled) {
+    await prisma.scheduledInterview.update({
+      where: { id: linkedScheduled.id },
+      data: { status: 'CANCELLED' },
+    });
+  }
+
+  return updated;
 }
 
 /**
@@ -277,6 +292,18 @@ async function finalise(interviewId, topic) {
     where: { id: interviewId },
     data: { status: 'COMPLETED', finalReport: report },
   });
+
+  // Also update any linked scheduled interview
+  const linkedScheduled = await prisma.scheduledInterview.findFirst({
+    where: { linkedInterviewId: interviewId },
+  });
+  
+  if (linkedScheduled) {
+    await prisma.scheduledInterview.update({
+      where: { id: linkedScheduled.id },
+      data: { status: 'COMPLETED' },
+    });
+  }
 
   return report;
 }

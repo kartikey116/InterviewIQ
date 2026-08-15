@@ -7,6 +7,7 @@ import authRoutes from './auth/auth.routes.js';
 import interviewRoutes from './interview/interview.routes.js';
 import reportRoutes from './report/report.routes.js';
 import codingRoutes from './coding/coding.routes.js';
+import scheduledRoutes from './scheduled/scheduled.routes.js';
 
 const app = express();
 
@@ -25,6 +26,8 @@ app.use('/api/auth',       authRoutes);
 app.use('/api/interviews', interviewRoutes);
 app.use('/api/reports',    reportRoutes);
 app.use('/api/coding',     codingRoutes);
+app.use('/api/scheduled',  scheduledRoutes);
+
 
 // Health check
 app.get('/api/health', (_req, res) => res.json({ status: 'ok', timestamp: new Date().toISOString() }));

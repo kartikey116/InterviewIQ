@@ -7,6 +7,7 @@ import OAuthSuccess from './pages/OAuthSuccess';
 import Dashboard from './pages/Dashboard';
 import InterviewArena from './pages/InterviewArena';
 import ReportPage from './pages/ReportPage';
+import ScheduledInterviewLobby from './pages/ScheduledInterviewLobby';
 
 export default function App() {
   return (
@@ -29,6 +30,10 @@ export default function App() {
 
           <Route path="/report/:id" element={
             <ProtectedRoute><ReportPage /></ProtectedRoute>
+          } />
+
+          <Route path="/scheduled/:id/lobby" element={
+            <ProtectedRoute><ScheduledInterviewLobby /></ProtectedRoute>
           } />
 
           {/* Catch-all */}
