@@ -4,7 +4,7 @@
  * Runs every 60 seconds. Finds PENDING interviews whose scheduledAt has passed,
  * marks them READY, and pushes a WebSocket notification to the connected user.
  */
-import { findDueInterviews, markScheduledInterviewReady } from './scheduled.service.js';
+import { findDueInterviews, markScheduledInterviewReady, syncAndCleanScheduledInterviews } from './scheduled.service.js';
 import { getWsClient } from '../ws/registry.js';
 
 const TICK_INTERVAL_MS = 60_000; // 1 minute
@@ -14,6 +14,10 @@ export function startScheduler() {
 
   const tick = async () => {
     try {
+      // 1. Sync completed/cancelled states and expire outdated interviews
+      await syncAndCleanScheduledInterviews();
+
+      // 2. Process due interviews
       const due = await findDueInterviews();
       if (due.length === 0) return;
 

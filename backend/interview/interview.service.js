@@ -83,13 +83,30 @@ export async function replyToInterviewText({ interviewId, userId, transcript, co
 
   // 3. Ask the interviewer what to do next
   console.time(`${label} conductInterview`);
-  const { action, text } = await aiService.conductInterview({
-    history,
-    latestTranscript: transcript,
-    codeSnapshot,
-    topic: interview.topic,
-    difficulty: interview.difficulty,
+  const linkedScheduled = await prisma.scheduledInterview.findFirst({
+    where: { linkedInterviewId: interviewId },
   });
+
+  let aiResult;
+  if (linkedScheduled && linkedScheduled.candidateProfile && linkedScheduled.questionBank) {
+    aiResult = await aiService.conductResumeInterview({
+      history,
+      latestTranscript: transcript,
+      codeSnapshot,
+      candidateProfile: linkedScheduled.candidateProfile,
+      questionBank: linkedScheduled.questionBank,
+      targetDesignation: linkedScheduled.targetDesignation,
+    });
+  } else {
+    aiResult = await aiService.conductInterview({
+      history,
+      latestTranscript: transcript,
+      codeSnapshot,
+      topic: interview.topic,
+      difficulty: interview.difficulty,
+    });
+  }
+  const { action, text } = aiResult;
   console.timeEnd(`${label} conductInterview`);
 
   if (action === 'end') {
@@ -150,13 +167,30 @@ export async function replyToInterview({ interviewId, userId, audioBuffer, audio
 
   // 4. Ask the interviewer what to do next
   console.time(`${label} conductInterview`);
-  const { action, text } = await aiService.conductInterview({
-    history,
-    latestTranscript: transcript,
-    codeSnapshot,
-    topic: interview.topic,
-    difficulty: interview.difficulty,
+  const linkedScheduled = await prisma.scheduledInterview.findFirst({
+    where: { linkedInterviewId: interviewId },
   });
+
+  let aiResult;
+  if (linkedScheduled && linkedScheduled.candidateProfile && linkedScheduled.questionBank) {
+    aiResult = await aiService.conductResumeInterview({
+      history,
+      latestTranscript: transcript,
+      codeSnapshot,
+      candidateProfile: linkedScheduled.candidateProfile,
+      questionBank: linkedScheduled.questionBank,
+      targetDesignation: linkedScheduled.targetDesignation,
+    });
+  } else {
+    aiResult = await aiService.conductInterview({
+      history,
+      latestTranscript: transcript,
+      codeSnapshot,
+      topic: interview.topic,
+      difficulty: interview.difficulty,
+    });
+  }
+  const { action, text } = aiResult;
   console.timeEnd(`${label} conductInterview`);
 
   if (action === 'end') {
@@ -294,16 +328,10 @@ async function finalise(interviewId, topic) {
   });
 
   // Also update any linked scheduled interview
-  const linkedScheduled = await prisma.scheduledInterview.findFirst({
+  await prisma.scheduledInterview.updateMany({
     where: { linkedInterviewId: interviewId },
+    data: { status: 'COMPLETED' },
   });
-  
-  if (linkedScheduled) {
-    await prisma.scheduledInterview.update({
-      where: { id: linkedScheduled.id },
-      data: { status: 'COMPLETED' },
-    });
-  }
 
   return report;
 }

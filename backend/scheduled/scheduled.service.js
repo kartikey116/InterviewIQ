@@ -52,9 +52,84 @@ export async function createScheduledInterview({
 }
 
 /**
+ * Clean up expired scheduled interviews and sync statuses with linked interviews.
+ */
+export async function syncAndCleanScheduledInterviews(userId = null) {
+  try {
+    const whereUser = userId ? { userId } : {};
+
+    // 1. Sync any ACTIVE / PENDING / READY scheduled interviews whose linked interview is COMPLETED or ABANDONED
+    const linkedInterviews = await prisma.scheduledInterview.findMany({
+      where: {
+        ...whereUser,
+        status: { in: ['ACTIVE', 'PENDING', 'READY'] },
+        linkedInterviewId: { not: null },
+      },
+      select: { id: true, linkedInterviewId: true },
+    });
+
+    for (const si of linkedInterviews) {
+      if (!si.linkedInterviewId) continue;
+      const linked = await prisma.interview.findUnique({
+        where: { id: si.linkedInterviewId },
+        select: { status: true },
+      });
+      if (linked?.status === 'COMPLETED') {
+        await prisma.scheduledInterview.update({
+          where: { id: si.id },
+          data: { status: 'COMPLETED' },
+        });
+      } else if (linked?.status === 'ABANDONED') {
+        await prisma.scheduledInterview.update({
+          where: { id: si.id },
+          data: { status: 'CANCELLED' },
+        });
+      }
+    }
+
+    // 2. Expire interviews that are past their scheduled time + duration + buffer (2 hours)
+    const activeOrPending = await prisma.scheduledInterview.findMany({
+      where: {
+        ...whereUser,
+        status: { in: ['PENDING', 'READY', 'ACTIVE'] },
+      },
+      select: { id: true, scheduledAt: true, durationMinutes: true, status: true, linkedInterviewId: true },
+    });
+
+    const now = Date.now();
+    for (const si of activeOrPending) {
+      const expirationThreshold = new Date(si.scheduledAt).getTime() + (si.durationMinutes * 60000) + (2 * 3600000);
+      if (now > expirationThreshold) {
+        if (si.linkedInterviewId) {
+          const linked = await prisma.interview.findUnique({
+            where: { id: si.linkedInterviewId },
+            select: { status: true },
+          });
+          if (linked?.status === 'COMPLETED') {
+            await prisma.scheduledInterview.update({
+              where: { id: si.id },
+              data: { status: 'COMPLETED' },
+            });
+            continue;
+          }
+        }
+        await prisma.scheduledInterview.update({
+          where: { id: si.id },
+          data: { status: 'CANCELLED' },
+        });
+      }
+    }
+  } catch (err) {
+    console.error('syncAndCleanScheduledInterviews error:', err.message);
+  }
+}
+
+/**
  * List all scheduled interviews for a user (newest first).
  */
 export async function getScheduledInterviews(userId) {
+  await syncAndCleanScheduledInterviews(userId);
+
   return prisma.scheduledInterview.findMany({
     where: { userId },
     orderBy: { scheduledAt: 'asc' },
@@ -105,8 +180,18 @@ export async function activateScheduledInterview(id, userId) {
   const si = await requireOwned(id, userId, true /* includeFullData */);
 
   if (si.status === 'ACTIVE' && si.linkedInterviewId) {
-    // Already activated — return existing interview id
-    return { interviewId: si.linkedInterviewId, scheduledInterview: si };
+    // Already activated — return existing interview
+    const interview = await prisma.interview.findUnique({
+      where: { id: si.linkedInterviewId },
+      include: { messages: true },
+    });
+    return {
+      interview,
+      interviewId: si.linkedInterviewId,
+      scheduledInterview: si,
+      audioBase64: null,
+      audioMimeType: null,
+    };
   }
 
   if (!['PENDING', 'READY'].includes(si.status)) {

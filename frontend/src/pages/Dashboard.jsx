@@ -391,7 +391,15 @@ export default function Dashboard() {
         getScheduledInterviews(),
       ]);
       setInterviews(ivRes.data);
-      setScheduled(siRes.data.filter(s => !['CANCELLED', 'COMPLETED'].includes(s.status)));
+      setScheduled(siRes.data.filter(s => {
+        if (['CANCELLED', 'COMPLETED'].includes(s.status)) return false;
+        
+        // Hide interviews that are more than 2 hours past their end time
+        const expiryTime = new Date(s.scheduledAt).getTime() + (s.durationMinutes * 60000) + (2 * 3600000);
+        if (Date.now() > expiryTime) return false;
+
+        return true;
+      }));
     } catch (e) {
       console.error(e);
     } finally {
