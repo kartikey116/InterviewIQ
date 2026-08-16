@@ -9,6 +9,7 @@ import Navbar from '../components/Navbar';
 import {
   Plus, Mic, Clock, CheckCircle2, XCircle, ChevronRight, BarChart3,
   Calendar, Upload, FileText, Bell, Zap, Target, Briefcase,
+  Brain, Sparkles, Loader2,
 } from 'lucide-react';
 import './Dashboard.css';
 
@@ -118,7 +119,42 @@ function ScheduleModal({ onClose, onSuccess }) {
   const [scheduledAt, setScheduledAt] = useState('');
   const [duration, setDuration] = useState(60);
   const [submitting, setSubmitting] = useState(false);
+  const [submitPhase, setSubmitPhase] = useState(0);
+  const [isSuccess, setIsSuccess] = useState(false);
   const [error, setError] = useState('');
+
+  const SCHEDULING_PIPELINE = [
+    {
+      id: 0,
+      title: 'Extracting Resume Data',
+      desc: 'Parsing PDF/DOCX structure & reading technical background...',
+      icon: FileText,
+    },
+    {
+      id: 1,
+      title: 'Synthesizing Candidate Profile',
+      desc: 'Mapping frameworks, project milestones, and experience depth...',
+      icon: Brain,
+    },
+    {
+      id: 2,
+      title: `Benchmarking for ${designation.trim() || 'Target Role'}`,
+      desc: 'Evaluating competency standards and pinpointing key focus topics...',
+      icon: Target,
+    },
+    {
+      id: 3,
+      title: 'Crafting Personalized Question Bank',
+      desc: 'Formulating 20 tailored architecture, coding, and behavioral questions...',
+      icon: Sparkles,
+    },
+    {
+      id: 4,
+      title: 'Locking Slot & Initializing Arena',
+      desc: 'Registering real-time notifications and readying AI voice agent...',
+      icon: Zap,
+    },
+  ];
 
   const minDateTime = new Date(Date.now() + 5 * 60 * 1000)
     .toISOString().slice(0, 16); // at least 5 min in future
@@ -136,6 +172,17 @@ function ScheduleModal({ onClose, onSuccess }) {
   const handleSubmit = async () => {
     setError('');
     setSubmitting(true);
+    setSubmitPhase(0);
+    setIsSuccess(false);
+
+    let currentPhase = 0;
+    const progressInterval = setInterval(() => {
+      currentPhase += 1;
+      if (currentPhase < 4) {
+        setSubmitPhase(currentPhase);
+      }
+    }, 1800);
+
     try {
       const fd = new FormData();
       fd.append('resume', file);
@@ -143,197 +190,290 @@ function ScheduleModal({ onClose, onSuccess }) {
       fd.append('targetDesignation', designation.trim());
       fd.append('scheduledAt', new Date(scheduledAt).toISOString());
       fd.append('durationMinutes', duration);
+
       await scheduleInterview(fd);
-      onSuccess();
+
+      clearInterval(progressInterval);
+      setSubmitPhase(4);
+      setIsSuccess(true);
+
+      setTimeout(() => {
+        onSuccess();
+      }, 1400);
     } catch (err) {
-      setError(errorMessage(err, 'Failed to schedule interview. Please try again.'));
-    } finally {
+      clearInterval(progressInterval);
       setSubmitting(false);
+      setError(errorMessage(err, 'Failed to schedule interview. Please try again.'));
     }
   };
 
+  const progressPercent = isSuccess
+    ? 100
+    : Math.min(95, Math.round(((submitPhase + 1) / SCHEDULING_PIPELINE.length) * 100));
+
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal glass" onClick={e => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={!submitting ? onClose : undefined}>
+      <div className="modal glass schedule-modal-container" onClick={e => e.stopPropagation()}>
 
-        {/* Step Indicator */}
-        <div className="step-indicator">
-          <div className={`step-dot ${step === 1 ? 'active' : 'done'}`}>
-            {step === 1 ? '1' : <CheckCircle2 size={14} />}
-          </div>
-          <div className={`step-line ${step > 1 ? 'done' : ''}`} />
-          <div className={`step-dot ${step === 2 ? 'active' : step > 2 ? 'done' : ''}`}>2</div>
-        </div>
-
-        {step === 1 && (
-          <>
-            <h2>Schedule Interview</h2>
-            <p style={{ marginBottom: 28, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              Upload your resume and tell us what role you're targeting.
-            </p>
-
-            {/* Drop Zone */}
-            <div className="input-group" style={{ marginBottom: 20 }}>
-              <label>Resume File (PDF, DOCX, or image)</label>
-              <div
-                className={`drop-zone ${dragging ? 'dragging' : ''} ${file ? 'has-file' : ''}`}
-                onDragOver={e => { e.preventDefault(); setDragging(true); }}
-                onDragLeave={() => setDragging(false)}
-                onDrop={handleFileDrop}
-              >
-                <input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" onChange={handleFileDrop} />
-                <div className={`drop-zone-icon ${file ? 'success' : ''}`}>
-                  {file ? <CheckCircle2 size={24} /> : <Upload size={24} />}
+        {/* ── SUBMITTING: Animated AI Pipeline View ── */}
+        {submitting ? (
+          <div className="scheduling-pipeline-view">
+            {/* Animated AI Core Header */}
+            <div className="pipeline-header">
+              <div className={`ai-orb-wrapper ${isSuccess ? 'success' : ''}`}>
+                <div className="ai-orb-glow" />
+                <div className="ai-orb-ring" />
+                <div className="ai-orb-core">
+                  {isSuccess ? (
+                    <CheckCircle2 size={32} className="text-success-glow" />
+                  ) : (
+                    <Sparkles size={28} className="ai-sparkle-anim" />
+                  )}
                 </div>
-                {file ? (
-                  <>
-                    <p className="file-name">{file.name}</p>
-                    <p className="file-size">{formatFileSize(file.size)}</p>
-                  </>
-                ) : (
-                  <>
-                    <p>Drag & drop your resume here</p>
-                    <p style={{ marginTop: 4 }}>or click to browse</p>
-                  </>
-                )}
               </div>
+              <h3>{isSuccess ? 'Interview Arena Ready! 🎉' : 'Generating AI Interview Arena'}</h3>
+              <p className="pipeline-subtitle">
+                {isSuccess
+                  ? 'All 20 questions generated & schedule locked. Redirecting to dashboard...'
+                  : `Grounding questions in ${file?.name} for ${designation}`}
+              </p>
             </div>
 
-            {/* Target Designation */}
-            <div className="input-group" style={{ marginBottom: 20 }}>
-              <label>Target Role / Designation</label>
-              <input
-                className="input"
-                placeholder="e.g. Senior Frontend Engineer"
-                value={designation}
-                onChange={e => setDesignation(e.target.value)}
-              />
-              <div className="desig-suggestions">
-                {DESIGNATION_SUGGESTIONS.map(d => (
-                  <button
-                    key={d}
-                    className={`desig-chip ${designation === d ? 'active' : ''}`}
-                    onClick={() => setDesignation(d)}
-                    type="button"
-                  >
-                    {d}
-                  </button>
-                ))}
+            {/* Glowing Shimmer Progress Bar */}
+            <div className="pipeline-progress-wrapper">
+              <div className="pipeline-progress-labels">
+                <span>{isSuccess ? '✅ Pipeline Complete' : 'AI Preparation in progress...'}</span>
+                <span className="pipeline-pct-label">{progressPercent}%</span>
               </div>
-            </div>
-
-            {/* Experience Slider */}
-            <div className="input-group" style={{ marginBottom: 28 }}>
-              <label>
-                Years of Experience —{' '}
-                <span className="exp-value-badge">
-                  {yearsExp === 20 ? '20+ years' : `${yearsExp} ${yearsExp === 1 ? 'year' : 'years'}`}
-                </span>
-              </label>
-              <div className="exp-slider-wrap">
-                <input
-                  type="range"
-                  min={0} max={20} step={1}
-                  value={yearsExp}
-                  onChange={e => setYearsExp(Number(e.target.value))}
+              <div className="pipeline-progress-bar">
+                <div
+                  className={`pipeline-progress-fill ${isSuccess ? 'success' : ''}`}
+                  style={{ width: `${progressPercent}%` }}
                 />
-                <div className="exp-slider-labels"><span>Fresher</span><span>20+ years</span></div>
               </div>
             </div>
 
-            <div style={{ display: 'flex', gap: 12 }}>
-              <button className="btn btn-ghost" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
-              <button
-                className="btn btn-primary"
-                style={{ flex: 2, justifyContent: 'center' }}
-                disabled={!step1Valid}
-                onClick={() => setStep(2)}
-              >
-                <ChevronRight size={16} /> Next: Schedule Time
-              </button>
-            </div>
-          </>
-        )}
+            {/* Step-by-Step Live Animation Feed */}
+            <div className="pipeline-steps-list">
+              {SCHEDULING_PIPELINE.map((item, idx) => {
+                const isStepDone = isSuccess || submitPhase > idx;
+                const isStepCurrent = !isSuccess && submitPhase === idx;
+                const isStepPending = !isSuccess && submitPhase < idx;
+                const StepIcon = item.icon;
 
-        {step === 2 && (
-          <>
-            <h2>Pick a Time</h2>
-            <p style={{ marginBottom: 28, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
-              The AI will prepare your personalised question bank instantly. Show up at your scheduled time.
-            </p>
-
-            {/* Date & Time */}
-            <div className="input-group" style={{ marginBottom: 20 }}>
-              <label>Interview Date & Time</label>
-              <input
-                className="input"
-                type="datetime-local"
-                min={minDateTime}
-                value={scheduledAt}
-                onChange={e => setScheduledAt(e.target.value)}
-              />
-            </div>
-
-            {/* Duration */}
-            <div className="input-group" style={{ marginBottom: 24 }}>
-              <label>Interview Duration</label>
-              <div className="duration-pills">
-                {DURATION_OPTIONS.map(opt => (
-                  <button
-                    key={opt.value}
-                    className={`dur-pill ${duration === opt.value ? 'active' : ''}`}
-                    onClick={() => setDuration(opt.value)}
-                    type="button"
+                return (
+                  <div
+                    key={item.id}
+                    className={`pipeline-step-card ${isStepDone ? 'done' : ''} ${isStepCurrent ? 'active' : ''} ${isStepPending ? 'pending' : ''}`}
                   >
-                    {opt.label}
-                    <span>{opt.sub}</span>
-                  </button>
-                ))}
-              </div>
+                    <div className="pipeline-step-badge">
+                      {isStepDone ? (
+                        <CheckCircle2 size={16} />
+                      ) : isStepCurrent ? (
+                        <Loader2 size={16} className="spinner-icon-anim" />
+                      ) : (
+                        <StepIcon size={14} />
+                      )}
+                    </div>
+                    <div className="pipeline-step-info">
+                      <div className="pipeline-step-title">
+                        {item.title}
+                        {isStepCurrent && <span className="live-pulse-dot" />}
+                      </div>
+                      <div className="pipeline-step-desc">{item.desc}</div>
+                    </div>
+                  </div>
+                );
+              })}
             </div>
 
-            {/* Confirmation Summary */}
-            {scheduledAt && (
-              <div className="confirm-summary">
-                <div className="confirm-row">
-                  <span>🎯 Role</span>
-                  <span>{designation}</span>
-                </div>
-                <div className="confirm-row">
-                  <span>📄 Resume</span>
-                  <span>{file?.name}</span>
-                </div>
-                <div className="confirm-row">
-                  <span>💼 Experience</span>
-                  <span>{yearsExp === 20 ? '20+ years' : `${yearsExp} years`}</span>
-                </div>
-                <div className="confirm-row">
-                  <span>📅 Scheduled</span>
-                  <span>{new Date(scheduledAt).toLocaleString()}</span>
-                </div>
-                <div className="confirm-row">
-                  <span>⏱ Duration</span>
-                  <span>{duration} minutes</span>
-                </div>
+            {/* Context Meta Badges */}
+            <div className="pipeline-meta-bar">
+              <span className="pipeline-chip"><Target size={12} /> {designation}</span>
+              <span className="pipeline-chip"><FileText size={12} /> {file?.name}</span>
+              <span className="pipeline-chip"><Clock size={12} /> {duration} min</span>
+            </div>
+          </div>
+        ) : (
+          /* ── REGULAR FORM VIEW ── */
+          <>
+            {/* Step Indicator */}
+            <div className="step-indicator">
+              <div className={`step-dot ${step === 1 ? 'active' : 'done'}`}>
+                {step === 1 ? '1' : <CheckCircle2 size={14} />}
               </div>
+              <div className={`step-line ${step > 1 ? 'done' : ''}`} />
+              <div className={`step-dot ${step === 2 ? 'active' : step > 2 ? 'done' : ''}`}>2</div>
+            </div>
+
+            {step === 1 && (
+              <>
+                <h2>Schedule Interview</h2>
+                <p style={{ marginBottom: 28, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                  Upload your resume and tell us what role you're targeting.
+                </p>
+
+                {/* Drop Zone */}
+                <div className="input-group" style={{ marginBottom: 20 }}>
+                  <label>Resume File (PDF, DOCX, or image)</label>
+                  <div
+                    className={`drop-zone ${dragging ? 'dragging' : ''} ${file ? 'has-file' : ''}`}
+                    onDragOver={e => { e.preventDefault(); setDragging(true); }}
+                    onDragLeave={() => setDragging(false)}
+                    onDrop={handleFileDrop}
+                  >
+                    <input type="file" accept=".pdf,.doc,.docx,.jpg,.jpeg,.png,.webp" onChange={handleFileDrop} />
+                    <div className={`drop-zone-icon ${file ? 'success' : ''}`}>
+                      {file ? <CheckCircle2 size={24} /> : <Upload size={24} />}
+                    </div>
+                    {file ? (
+                      <>
+                        <p className="file-name">{file.name}</p>
+                        <p className="file-size">{formatFileSize(file.size)}</p>
+                      </>
+                    ) : (
+                      <>
+                        <p>Drag & drop your resume here</p>
+                        <p style={{ marginTop: 4 }}>or click to browse</p>
+                      </>
+                    )}
+                  </div>
+                </div>
+
+                {/* Target Designation */}
+                <div className="input-group" style={{ marginBottom: 20 }}>
+                  <label>Target Role / Designation</label>
+                  <input
+                    className="input"
+                    placeholder="e.g. Senior Frontend Engineer"
+                    value={designation}
+                    onChange={e => setDesignation(e.target.value)}
+                  />
+                  <div className="desig-suggestions">
+                    {DESIGNATION_SUGGESTIONS.map(d => (
+                      <button
+                        key={d}
+                        className={`desig-chip ${designation === d ? 'active' : ''}`}
+                        onClick={() => setDesignation(d)}
+                        type="button"
+                      >
+                        {d}
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Experience Slider */}
+                <div className="input-group" style={{ marginBottom: 28 }}>
+                  <label>
+                    Years of Experience —{' '}
+                    <span className="exp-value-badge">
+                      {yearsExp === 20 ? '20+ years' : `${yearsExp} ${yearsExp === 1 ? 'year' : 'years'}`}
+                    </span>
+                  </label>
+                  <div className="exp-slider-wrap">
+                    <input
+                      type="range"
+                      min={0} max={20} step={1}
+                      value={yearsExp}
+                      onChange={e => setYearsExp(Number(e.target.value))}
+                    />
+                    <div className="exp-slider-labels"><span>Fresher</span><span>20+ years</span></div>
+                  </div>
+                </div>
+
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <button className="btn btn-ghost" style={{ flex: 1 }} onClick={onClose}>Cancel</button>
+                  <button
+                    className="btn btn-primary"
+                    style={{ flex: 2, justifyContent: 'center' }}
+                    disabled={!step1Valid}
+                    onClick={() => setStep(2)}
+                  >
+                    <ChevronRight size={16} /> Next: Schedule Time
+                  </button>
+                </div>
+              </>
             )}
 
-            {error && <p style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: 16 }}>{error}</p>}
+            {step === 2 && (
+              <>
+                <h2>Pick a Time</h2>
+                <p style={{ marginBottom: 28, color: 'var(--text-muted)', fontSize: '0.9rem' }}>
+                  The AI will prepare your personalised question bank instantly. Show up at your scheduled time.
+                </p>
 
-            <div style={{ display: 'flex', gap: 12 }}>
-              <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setStep(1)}>← Back</button>
-              <button
-                className="btn btn-primary"
-                style={{ flex: 2, justifyContent: 'center' }}
-                disabled={!step2Valid || submitting}
-                onClick={handleSubmit}
-              >
-                {submitting
-                  ? <><span className="spinner" style={{ width: 16, height: 16, borderWidth: 2 }} /> Preparing AI…</>
-                  : <><Calendar size={16} /> Confirm Schedule</>
-                }
-              </button>
-            </div>
+                {/* Date & Time */}
+                <div className="input-group" style={{ marginBottom: 20 }}>
+                  <label>Interview Date & Time</label>
+                  <input
+                    className="input"
+                    type="datetime-local"
+                    min={minDateTime}
+                    value={scheduledAt}
+                    onChange={e => setScheduledAt(e.target.value)}
+                  />
+                </div>
+
+                {/* Duration */}
+                <div className="input-group" style={{ marginBottom: 24 }}>
+                  <label>Interview Duration</label>
+                  <div className="duration-pills">
+                    {DURATION_OPTIONS.map(opt => (
+                      <button
+                        key={opt.value}
+                        className={`dur-pill ${duration === opt.value ? 'active' : ''}`}
+                        onClick={() => setDuration(opt.value)}
+                        type="button"
+                      >
+                        {opt.label}
+                        <span>{opt.sub}</span>
+                      </button>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Confirmation Summary */}
+                {scheduledAt && (
+                  <div className="confirm-summary">
+                    <div className="confirm-row">
+                      <span>🎯 Role</span>
+                      <span>{designation}</span>
+                    </div>
+                    <div className="confirm-row">
+                      <span>📄 Resume</span>
+                      <span>{file?.name}</span>
+                    </div>
+                    <div className="confirm-row">
+                      <span>💼 Experience</span>
+                      <span>{yearsExp === 20 ? '20+ years' : `${yearsExp} years`}</span>
+                    </div>
+                    <div className="confirm-row">
+                      <span>📅 Scheduled</span>
+                      <span>{new Date(scheduledAt).toLocaleString()}</span>
+                    </div>
+                    <div className="confirm-row">
+                      <span>⏱ Duration</span>
+                      <span>{duration} minutes</span>
+                    </div>
+                  </div>
+                )}
+
+                {error && <p style={{ color: '#ef4444', fontSize: '0.85rem', marginBottom: 16 }}>{error}</p>}
+
+                <div style={{ display: 'flex', gap: 12 }}>
+                  <button className="btn btn-ghost" style={{ flex: 1 }} onClick={() => setStep(1)}>← Back</button>
+                  <button
+                    className="btn btn-primary"
+                    style={{ flex: 2, justifyContent: 'center' }}
+                    disabled={!step2Valid || submitting}
+                    onClick={handleSubmit}
+                  >
+                    <Calendar size={16} /> Confirm & Generate Arena
+                  </button>
+                </div>
+              </>
+            )}
           </>
         )}
       </div>

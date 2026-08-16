@@ -106,8 +106,14 @@ export async function replyToInterviewText({ interviewId, userId, transcript, co
       difficulty: interview.difficulty,
     });
   }
-  const { action, text } = aiResult;
+  let { action, text } = aiResult;
   console.timeEnd(`${label} conductInterview`);
+
+  // Guard: prevent premature ending if fewer than 6 messages (3 full exchanges) have occurred
+  if (action === 'end' && interview.messages.length < 6) {
+    action = 'continue';
+    text = text || "Let's stay focused on the technical evaluation. Could you elaborate further on how you would approach testing and edge case handling in your implementation?";
+  }
 
   if (action === 'end') {
     console.timeEnd(`${label} total`);
@@ -190,8 +196,14 @@ export async function replyToInterview({ interviewId, userId, audioBuffer, audio
       difficulty: interview.difficulty,
     });
   }
-  const { action, text } = aiResult;
+  let { action, text } = aiResult;
   console.timeEnd(`${label} conductInterview`);
+
+  // Guard: prevent premature ending if fewer than 6 messages (3 full exchanges) have occurred
+  if (action === 'end' && interview.messages.length < 6) {
+    action = 'continue';
+    text = text || "Let's stay focused on the technical evaluation. Could you elaborate further on how you would approach testing and edge case handling in your implementation?";
+  }
 
   if (action === 'end') {
     console.timeEnd(`${label} total`);
